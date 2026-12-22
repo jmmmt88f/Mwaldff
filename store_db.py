@@ -14,6 +14,11 @@ POINTS_PER_ACCOUNT = 2
 MAX_BATCH_ACCOUNTS = 1000
 DEFAULT_PREFIX = "RA7"
 DEFAULT_REGION = "ME"
+DEFAULT_LANG = "ar"
+
+REFERRAL_REWARD_POINTS = 4
+DAILY_GIFT_POINTS = 2
+DAILY_GIFT_COOLDOWN_SEC = 86400
 
 SERVER_CHOICES = [
     ("ME", "الشرق الأوسط (ME)"),
@@ -49,7 +54,24 @@ def init_store_db():
             points INTEGER NOT NULL DEFAULT 0,
             custom_prefix TEXT NOT NULL DEFAULT 'RA7',
             region TEXT NOT NULL DEFAULT 'ME',
+            lang TEXT,
+            referred_by INTEGER,
+            referral_rewarded INTEGER NOT NULL DEFAULT 0,
+            last_daily_claim REAL NOT NULL DEFAULT 0,
             is_banned INTEGER NOT NULL DEFAULT 0,
+            created_at REAL NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS admins (
+            user_id INTEGER PRIMARY KEY,
+            added_by INTEGER NOT NULL,
+            created_at REAL NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS required_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel_ref TEXT NOT NULL UNIQUE,
+            title TEXT DEFAULT '',
             created_at REAL NOT NULL
         );
 
@@ -80,8 +102,57 @@ def init_store_db():
         );
         """)
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
-        if "is_banned" not in cols:
-            conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
+        migrations = {
+            "is_banned": "ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0",
+            "lang": "ALTER TABLE users ADD COLUMN lang TEXT",
+            "referred_by": "ALTER TABLE users ADD COLUMN referred_by INTEGER",
+            "referral_rewarded": "ALTER TABLE users ADD COLUMN referral_rewarded INTEGER NOT NULL DEFAULT 0",
+            "last_daily_claim": "ALTER TABLE users ADD COLUMN last_daily_claim REAL NOT NULL DEFAULT 0",
+        }
+        for col_name, sql_stmt in migrations.items():
+            if col_name not in cols:
+                conn.execute(sql_stmt)
+
+
+def add_admin(target_user_id: int, added_by: int) -> bool:
+    target_user_id = int(target_user_id)
+    if target_user_id <= 0:
+        return False
+    now = time.time()
+    with get_conn() as conn:
+        conn.execute(
+            """INSERT INTO users(
+                   user_id, username, full_name, points, custom_prefix, region,
+                   lang, referred_by, referral_rewarded, last_daily_claim, is_banned, created_at
+               ) VALUES(?, '', '', 0, ?, ?, NULL, NULL, 0, 0, 0, ?)
+               ON CONFLICT(user_id) DO NOTHING""",
+            (target_user_id, DEFAULT_PREFIX, DEFAULT_REGION, now),
+        )
+        conn.execute(
+            """INSERT INTO admins(user_id, added_by, created_at)
+               VALUES(?, ?, ?)
+               ON CONFLICT(user_id) DO NOTHING""",
+            (target_user_id, int(added_by), now),
+        )
+    return True
+
+
+def remove_admin(target_user_id: int) -> bool:
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM admins WHERE user_id = ?", (int(target_user_id),))
+        return cur.rowcount > 0
+
+
+def is_admin(user_id: int) -> bool:
+    with get_conn() as conn:
+        row = conn.execute("SELECT 1 FROM admins WHERE user_id = ?", (int(user_id),)).fetchone()
+        return bool(row)
+
+
+def list_admins() -> list[int]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT user_id FROM admins ORDER BY created_at ASC").fetchall()
+        return [int(r["user_id"]) for r in rows]
 
 
 def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
@@ -90,8 +161,10 @@ def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
         row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
         if not row:
             conn.execute(
-                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, is_banned, created_at)
-                   VALUES(?, ?, ?, 0, ?, ?, 0, ?)""",
+                """INSERT INTO users(
+                       user_id, username, full_name, points, custom_prefix, region,
+                       lang, referred_by, referral_rewarded, last_daily_claim, is_banned, created_at
+                   ) VALUES(?, ?, ?, 0, ?, ?, NULL, NULL, 0, 0, 0, ?)""",
                 (user_id, username or "", full_name or "", DEFAULT_PREFIX, DEFAULT_REGION, now),
             )
             row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
@@ -102,6 +175,151 @@ def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
             )
             row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
     return dict(row)
+
+
+def has_selected_language(user_id: int) -> bool:
+    with get_conn() as conn:
+        row = conn.execute("SELECT lang FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        return bool(row and row["lang"] in ("ar", "en", "fr"))
+
+
+def set_user_language(user_id: int, lang: str) -> str:
+    clean = lang if lang in ("ar", "en", "fr") else DEFAULT_LANG
+    with get_conn() as conn:
+        conn.execute("UPDATE users SET lang = ? WHERE user_id = ?", (clean, user_id))
+    return clean
+
+
+def get_user_language(user_id: int) -> str:
+    with get_conn() as conn:
+        row = conn.execute("SELECT lang FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        if row and row["lang"] in ("ar", "en", "fr"):
+            return row["lang"]
+        return DEFAULT_LANG
+
+
+def bind_referrer(user_id: int, referrer_id: int) -> bool:
+    if not referrer_id or referrer_id == user_id:
+        return False
+    with get_conn() as conn:
+        ref_exists = conn.execute("SELECT user_id FROM users WHERE user_id = ?", (referrer_id,)).fetchone()
+        if not ref_exists:
+            return False
+        row = conn.execute("SELECT referred_by, referral_rewarded FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        if not row:
+            return False
+        if row["referred_by"] is None and int(row["referral_rewarded"] or 0) == 0:
+            conn.execute("UPDATE users SET referred_by = ? WHERE user_id = ?", (referrer_id, user_id))
+            return True
+    return False
+
+
+def try_complete_referral_reward(user_id: int) -> tuple[bool, int, int]:
+    now = time.time()
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT referred_by, referral_rewarded FROM users WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if not row:
+            return False, 0, 0
+        referrer_id = row["referred_by"]
+        already_rewarded = int(row["referral_rewarded"] or 0)
+        if not referrer_id or already_rewarded == 1 or int(referrer_id) == int(user_id):
+            return False, 0, 0
+
+        ref_row = conn.execute("SELECT user_id FROM users WHERE user_id = ?", (int(referrer_id),)).fetchone()
+        if not ref_row:
+            return False, 0, 0
+
+        conn.execute("UPDATE users SET referral_rewarded = 1 WHERE user_id = ?", (user_id,))
+        conn.execute(
+            "UPDATE users SET points = points + ? WHERE user_id = ?",
+            (REFERRAL_REWARD_POINTS, int(referrer_id)),
+        )
+        conn.execute(
+            "INSERT INTO ledger(user_id, delta, reason, created_at) VALUES(?, ?, ?, ?)",
+            (int(referrer_id), REFERRAL_REWARD_POINTS, f"referral_from:{user_id}", now),
+        )
+        return True, int(referrer_id), REFERRAL_REWARD_POINTS
+
+
+def claim_daily_gift(user_id: int) -> tuple[bool, str, int]:
+    now = time.time()
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT points, last_daily_claim FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        if not row:
+            return False, "user_missing", 0
+        last_claim = float(row["last_daily_claim"] or 0)
+        elapsed = now - last_claim
+        if last_claim > 0 and elapsed < DAILY_GIFT_COOLDOWN_SEC:
+            rem_sec = int(DAILY_GIFT_COOLDOWN_SEC - elapsed)
+            hrs = rem_sec // 3600
+            mins = (rem_sec % 3600) // 60
+            return False, f"{hrs}h {mins}m", int(row["points"])
+
+        new_pts = int(row["points"]) + DAILY_GIFT_POINTS
+        conn.execute(
+            "UPDATE users SET points = ?, last_daily_claim = ? WHERE user_id = ?",
+            (new_pts, now, user_id),
+        )
+        conn.execute(
+            "INSERT INTO ledger(user_id, delta, reason, created_at) VALUES(?, ?, ?, ?)",
+            (user_id, DAILY_GIFT_POINTS, "daily_gift", now),
+        )
+        return True, "ok", new_pts
+
+
+def normalize_channel_ref(raw: str) -> str:
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if s.startswith("https://t.me/"):
+        s = s.replace("https://t.me/", "", 1).strip("/")
+        if not s.startswith("+") and not s.startswith("-"):
+            s = "@" + s.split("/")[0]
+    elif s.startswith("http://t.me/"):
+        s = s.replace("http://t.me/", "", 1).strip("/")
+        if not s.startswith("+") and not s.startswith("-"):
+            s = "@" + s.split("/")[0]
+    if s.lstrip("-").isdigit():
+        return s
+    if not s.startswith("@") and not s.startswith("+"):
+        s = "@" + s.split()[0]
+    return s
+
+
+def add_required_channel(raw_channel: str) -> tuple[bool, str]:
+    norm = normalize_channel_ref(raw_channel)
+    if not norm:
+        return False, "invalid"
+    try:
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT INTO required_channels(channel_ref, title, created_at) VALUES(?, ?, ?)",
+                (norm, norm, time.time()),
+            )
+        return True, norm
+    except sqlite3.IntegrityError:
+        return False, "exists"
+
+
+def remove_required_channel(raw_channel: str) -> bool:
+    norm = normalize_channel_ref(raw_channel)
+    with get_conn() as conn:
+        cur = conn.execute(
+            "DELETE FROM required_channels WHERE channel_ref = ? OR channel_ref = ?",
+            (norm, raw_channel.strip()),
+        )
+        return cur.rowcount > 0
+
+
+def list_required_channels() -> list[str]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT channel_ref FROM required_channels ORDER BY id ASC").fetchall()
+        return [r["channel_ref"] for r in rows]
 
 
 def is_user_banned(user_id: int) -> bool:
@@ -117,8 +335,10 @@ def set_user_ban(target_user_id: int, banned: bool) -> bool:
         row = conn.execute("SELECT user_id FROM users WHERE user_id = ?", (target_user_id,)).fetchone()
         if not row:
             conn.execute(
-                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, is_banned, created_at)
-                   VALUES(?, '', '', 0, ?, ?, ?, ?)""",
+                """INSERT INTO users(
+                       user_id, username, full_name, points, custom_prefix, region,
+                       lang, referred_by, referral_rewarded, last_daily_claim, is_banned, created_at
+                   ) VALUES(?, '', '', 0, ?, ?, NULL, NULL, 0, 0, ?, ?)""",
                 (target_user_id, DEFAULT_PREFIX, DEFAULT_REGION, val, now),
             )
         else:
@@ -157,8 +377,10 @@ def add_points_by_id(target_user_id: int, amount: int, reason: str = "owner_add"
         row = conn.execute("SELECT points FROM users WHERE user_id = ?", (target_user_id,)).fetchone()
         if not row:
             conn.execute(
-                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, is_banned, created_at)
-                   VALUES(?, '', '', ?, ?, ?, 0, ?)""",
+                """INSERT INTO users(
+                       user_id, username, full_name, points, custom_prefix, region,
+                       lang, referred_by, referral_rewarded, last_daily_claim, is_banned, created_at
+                   ) VALUES(?, '', '', ?, ?, ?, NULL, NULL, 0, 0, 0, ?)""",
                 (target_user_id, amount, DEFAULT_PREFIX, DEFAULT_REGION, now),
             )
             new_pts = amount
@@ -269,7 +491,16 @@ def store_stats() -> dict:
         pts_sum = conn.execute("SELECT COALESCE(SUM(points), 0) AS s FROM users").fetchone()["s"]
         codes_cnt = conn.execute("SELECT COUNT(*) AS c FROM point_codes WHERE active = 1").fetchone()["c"]
         banned_cnt = conn.execute("SELECT COUNT(*) AS c FROM users WHERE is_banned = 1").fetchone()["c"]
-    return {"users": users_cnt, "total_points": pts_sum, "active_codes": codes_cnt, "banned": banned_cnt}
+        ch_cnt = conn.execute("SELECT COUNT(*) AS c FROM required_channels").fetchone()["c"]
+        admins_cnt = conn.execute("SELECT COUNT(*) AS c FROM admins").fetchone()["c"]
+    return {
+        "users": users_cnt,
+        "total_points": pts_sum,
+        "active_codes": codes_cnt,
+        "banned": banned_cnt,
+        "channels": ch_cnt,
+        "admins": admins_cnt,
+    }
 
 
 init_store_db()
