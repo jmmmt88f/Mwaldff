@@ -4,6 +4,7 @@ import io
 import re
 import sys
 import html
+import json
 import time
 import asyncio
 import logging
@@ -60,6 +61,7 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 OWNER_ID = int(os.environ.get("OWNER_ID", "0") or "0")
 STORE_NAME = os.environ.get("STORE_NAME", "").strip() or "Nova Store"
 BUY_URL = os.environ.get("BUY_URL", "").strip()
+USER_ORDERS_FILE = BASE_DIR / "user_order_history.json"
 
 RANKS = [(0, "🥉 Bronze"), (50, "🥈 Silver"), (250, "🥇 Gold"), (1000, "💎 Diamond")]
 
@@ -84,6 +86,59 @@ def colored_btn(text: str, callback_data: str = None, url: str = None, style: st
     return InlineKeyboardButton(text=text, callback_data=(callback_data or "home")[:64], api_kwargs=extra)
 
 
+def _load_order_history_store() -> dict:
+    if not USER_ORDERS_FILE.exists():
+        return {}
+    try:
+        data = json.loads(USER_ORDERS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_order_history_store(store: dict) -> None:
+    try:
+        tmp = USER_ORDERS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(store, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, USER_ORDERS_FILE)
+    except Exception:
+        logging.exception("Failed saving user order history")
+
+
+def record_user_order(user_id: int, prefix: str, region: str, requested: int, refund: int, accounts: list[dict]) -> int:
+    store = _load_order_history_store()
+    uid_str = str(user_id)
+    user_orders = store.setdefault(uid_str, [])
+    order_num = len(user_orders) + 1
+    clean_accs = []
+    for acc in accounts:
+        if isinstance(acc, dict):
+            clean_accs.append({
+                "name": str(acc.get("name") or ""),
+                "uid": str(acc.get("uid") or acc.get("id") or ""),
+                "password": str(acc.get("password") or ""),
+                "region": str(acc.get("region") or region),
+            })
+    user_orders.append({
+        "order_num": order_num,
+        "prefix": prefix,
+        "region": region,
+        "requested": int(requested),
+        "created": len(clean_accs),
+        "refund": int(refund),
+        "ts": int(time.time()),
+        "accounts": clean_accs,
+    })
+    _save_order_history_store(store)
+    return order_num
+
+
+def get_user_orders(user_id: int) -> list[dict]:
+    store = _load_order_history_store()
+    orders = store.get(str(user_id), [])
+    return orders if isinstance(orders, list) else []
+
+
 def rank_line(total: int) -> str:
     idx = max(i for i, (need, _) in enumerate(RANKS) if total >= need)
     low, badge = RANKS[idx]
@@ -100,6 +155,7 @@ TEXTS = {
         "btn_top": "🏆 المتصدرون",
         "btn_buy": "💳 شراء نقاط",
         "btn_lang": "🌐 اللغة",
+        "btn_history": "📂 حساباتي السابقة",
         "wheel_spin": "🎡 <b>العجلة تدور...</b>\n\n{strip}",
         "wheel_win": "🎉 <b>مبروك! ربحت {prize} نقطة</b>\n\n💎 رصيدك: <b>{pts}</b>\n⏰ لفة جديدة بعد 24 ساعة.",
         "wheel_lose": "😅 <b>لم تربح هذه المرة</b>\n\n💎 رصيدك: <b>{pts}</b>\n⏰ جرب مرة أخرى بعد 24 ساعة.",
@@ -128,7 +184,7 @@ TEXTS = {
             "2️⃣ اكتب الاسم، ثم اختر العدد.\n"
             "3️⃣ اختر السيرفر، فيبدأ الإنشاء ويظهر لك زر اختيار الصيغة لإرسال الملف.\n\n"
             "💎 <b>للحصول على نقاط:</b> الهدية اليومية، دعوة الأصدقاء، أو إدخال كود.\n"
-            "↩️ إذا لم يُنشأ حساب، ترجع نقاطه إليك تلقائياً."
+            "↩️ إذا لم يُنشأ كامل العدد، يصلك ما تم إنشاؤه وترجع نقاط الباقي إليك تلقائياً."
         ),
         "step1_ask_name": "🏷️ <b>الخطوة 1 من 3: الاسم</b>\n\nاكتب اسم الحسابات بحروف إنجليزية أو أرقام (حتى 14).\nمثال: <code>VIP</code>",
         "bad_name": "⚠️ الاسم غير صالح. استخدم حروفاً إنجليزية أو أرقاماً فقط، مثل <code>VIP</code>.",
@@ -162,6 +218,7 @@ TEXTS = {
         "btn_top": "🏆 Leaderboard",
         "btn_buy": "💳 Buy points",
         "btn_lang": "🌐 Language",
+        "btn_history": "📂 My past batches",
         "wheel_spin": "🎡 <b>Spinning...</b>\n\n{strip}",
         "wheel_win": "🎉 <b>You won {prize} points!</b>\n\n💎 Balance: <b>{pts}</b>\n⏰ Next spin in 24 hours.",
         "wheel_lose": "😅 <b>No prize this time</b>\n\n💎 Balance: <b>{pts}</b>\n⏰ Try again in 24 hours.",
@@ -190,7 +247,7 @@ TEXTS = {
             "2️⃣ Type a name, then pick how many.\n"
             "3️⃣ Pick a server. Choose format when done to receive the file.\n\n"
             "💎 <b>Get points:</b> daily gift, inviting friends, or a code.\n"
-            "↩️ Points for accounts that fail are refunded automatically."
+            "↩️ Points for unfulfilled accounts are refunded automatically."
         ),
         "step1_ask_name": "🏷️ <b>Step 1 of 3: Name</b>\n\nType a name using English letters or numbers (up to 14).\nExample: <code>VIP</code>",
         "bad_name": "⚠️ Invalid name. Use English letters or numbers only, e.g. <code>VIP</code>.",
@@ -224,6 +281,7 @@ TEXTS = {
         "btn_top": "🏆 Classement",
         "btn_buy": "💳 Acheter des points",
         "btn_lang": "🌐 Langue",
+        "btn_history": "📂 Mes lots précédents",
         "wheel_spin": "🎡 <b>La roue tourne...</b>\n\n{strip}",
         "wheel_win": "🎉 <b>Vous gagnez {prize} points !</b>\n\n💎 Solde : <b>{pts}</b>\n⏰ Prochain tour dans 24 h.",
         "wheel_lose": "😅 <b>Pas de gain cette fois</b>\n\n💎 Solde : <b>{pts}</b>\n⏰ Réessayez dans 24 h.",
@@ -324,11 +382,11 @@ def main_keyboard(user_id: int) -> InlineKeyboardMarkup:
 
     rows = [
         [b("btn_wizard", "wiz_start", "success")],
+        [b("btn_history", "my_orders", "primary"), b("btn_shop", "shop_menu")],
         [b("btn_wheel", "wheel", "danger"), b("btn_daily", "daily_gift", "danger", n=db.DAILY_GIFT_POINTS)],
-        [b("btn_shop", "shop_menu"), b("btn_server", "region_menu")],
-        [b("btn_wallet", "my_wallet"), b("btn_top", "top")],
+        [b("btn_wallet", "my_wallet"), b("btn_server", "region_menu")],
         [b("btn_invite", "invite_menu", "success", n=db.REFERRAL_REWARD_POINTS), b("btn_code", "redeem_prompt", "success")],
-        [b("btn_help", "help_menu"), b("btn_lang", "lang_menu")],
+        [b("btn_top", "top"), b("btn_help", "help_menu"), b("btn_lang", "lang_menu")],
     ]
     if BUY_URL:
         rows.insert(1, [colored_btn(tr(lang, "btn_buy"), url=BUY_URL, style="success")])
@@ -336,6 +394,19 @@ def main_keyboard(user_id: int) -> InlineKeyboardMarkup:
         rows.append([
             colored_btn(tr(lang, "btn_staff"), callback_data="owner_menu"),
         ])
+    return InlineKeyboardMarkup(rows)
+
+
+def orders_list_keyboard(user_id: int, lang: str) -> InlineKeyboardMarkup:
+    orders = get_user_orders(user_id)
+    rows = []
+    for item in reversed(orders[-20:]):
+        num = item.get("order_num")
+        created_cnt = item.get("created", len(item.get("accounts") or []))
+        reg = item.get("region", "")
+        lbl = f"#{num} ({created_cnt} | {reg})"
+        rows.append([colored_btn(lbl, callback_data=f"ord_sel_{num}", style="primary")])
+    rows.append([colored_btn(tr(lang, "btn_back"), callback_data="home", style="danger")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -694,6 +765,39 @@ def _format_keyboard(token_key: str, lang: str) -> InlineKeyboardMarkup:
     ])
 
 
+async def _send_accounts_file_for_item(context: ContextTypes.DEFAULT_TYPE, query, uid: int, lang: str, item: dict, is_idpass: bool):
+    accs = item.get("accounts") or []
+    if not accs:
+        await safe_edit_html(query, "⚠️ لا توجد حسابات جاهزة للإرسال.", reply_markup=main_keyboard(uid))
+        return
+    pfx = item.get("prefix") or "RA7"
+    reg_val = item.get("region") or "ME"
+    ord_num = item.get("order_num")
+    mode = "id_pass" if is_idpass else "full"
+    content_str = _format_accounts_content(accs, mode)
+    bio = io.BytesIO(content_str.encode("utf-8"))
+    suffix_lbl = "id_pass" if is_idpass else "full"
+    num_part = f"_order{ord_num}" if ord_num else ""
+    bio.name = f"{pfx}_{reg_val}{num_part}_{len(accs)}_{suffix_lbl}.txt"
+    lines = content_str.splitlines()
+    preview_lines = lines[:15]
+    preview_text = tr(lang, "accounts_title") + "\n\n<code>" + "\n".join(html.escape(x) for x in preview_lines) + "</code>"
+    if len(lines) > 15:
+        preview_text += "\n\n" + tr(lang, "more_in_file", n=len(lines))
+    await safe_edit_html(query, f"✅ تم إرسال <b>{len(accs)}</b> حساب بنجاح.", reply_markup=main_keyboard(uid))
+    bio.seek(0)
+    try:
+        await context.bot.send_document(
+            chat_id=uid,
+            document=bio,
+            caption=preview_text if len(preview_text) <= 1024 else f"📋 {len(accs)}",
+            parse_mode="HTML",
+        )
+    except BadRequest:
+        bio.seek(0)
+        await context.bot.send_document(chat_id=uid, document=bio, caption=f"📋 {len(accs)}")
+
+
 async def execute_order(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -767,6 +871,7 @@ async def execute_order(
     await safe_edit_html(status_msg, summary, reply_markup=main_keyboard(uid))
 
     if generated:
+        ord_num = record_user_order(uid, prefix, region, count, refund_amount, generated)
         pending_map = context.bot_data.setdefault("pending_deliveries", {})
         if len(pending_map) > 500:
             for old_k in list(pending_map.keys())[:100]:
@@ -775,6 +880,7 @@ async def execute_order(
         delivery_key = f"{uid}_{int(time.time() * 1000)}"
         payload_item = {
             "user_id": uid,
+            "order_num": ord_num,
             "prefix": prefix,
             "region": region,
             "requested": count,
@@ -786,20 +892,20 @@ async def execute_order(
 
         if lang == "en":
             ask_fmt = (
-                f"📦 Ready: <b>{success_count}</b> / <b>{count}</b> accounts"
-                + (f" (refunded <b>{refund_amount}</b> pts for unfulfilled).\n" if failed_count > 0 else ".\n")
+                f"📦 Batch #{ord_num} ready: <b>{success_count}</b> / <b>{count}</b> accounts"
+                + (f" (refunded <b>{refund_amount}</b> pts for {failed_count} unfulfilled).\n" if failed_count > 0 else ".\n")
                 + "How would you like to receive them?"
             )
         elif lang == "fr":
             ask_fmt = (
-                f"📦 Prêts : <b>{success_count}</b> / <b>{count}</b> comptes"
-                + (f" (<b>{refund_amount}</b> pts remboursés pour le reste).\n" if failed_count > 0 else ".\n")
+                f"📦 Lot #{ord_num} prêt : <b>{success_count}</b> / <b>{count}</b> comptes"
+                + (f" (<b>{refund_amount}</b> pts remboursés pour {failed_count} non créés).\n" if failed_count > 0 else ".\n")
                 + "Comment souhaitez-vous les recevoir ?"
             )
         else:
             ask_fmt = (
-                f"📦 الجاهز: <b>{success_count}</b> من أصل <b>{count}</b> حساب"
-                + (f" (وتم إرجاع <b>{refund_amount}</b> نقطة للباقي غير المولّد).\n" if failed_count > 0 else ".\n")
+                f"📦 العملية #{ord_num} جاهزة: <b>{success_count}</b> من أصل <b>{count}</b> حساب"
+                + (f" (تم إرجاع <b>{refund_amount}</b> نقطة عن {failed_count} حساب غير مولّد).\n" if failed_count > 0 else ".\n")
                 + "اختر كيف تريد استلام الحسابات:"
             )
 
@@ -878,42 +984,57 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         pass
     lang = db.get_user_language(uid)
 
+    if data == "my_orders":
+        orders = get_user_orders(uid)
+        if not orders:
+            txt = "📂 لا توجد عمليات سابقة لك بعد." if lang == "ar" else ("📂 No previous batches found." if lang == "en" else "📂 Aucun lot précédent.")
+            await safe_edit_html(query, txt, reply_markup=back_keyboard(lang))
+            return
+        header = "📂 <b>عملياتك السابقة — اختر رقم العملية:</b>" if lang == "ar" else "📂 <b>Your previous batches — choose one:</b>"
+        await safe_edit_html(query, header, reply_markup=orders_list_keyboard(uid, lang))
+        return
+
+    if data.startswith("ord_sel_"):
+        try:
+            ord_num = int(data.replace("ord_sel_", "", 1))
+        except ValueError:
+            return
+        orders = get_user_orders(uid)
+        chosen_ord = next((o for o in orders if int(o.get("order_num", 0)) == ord_num), None)
+        if not chosen_ord:
+            await safe_edit_html(query, "⚠️ العملية غير موجودة.", reply_markup=back_keyboard(lang))
+            return
+        pending_map = context.bot_data.setdefault("pending_deliveries", {})
+        hist_key = f"hist_{uid}_{ord_num}_{int(time.time() * 1000)}"
+        pending_map[hist_key] = {
+            "user_id": uid,
+            "order_num": chosen_ord.get("order_num"),
+            "prefix": chosen_ord.get("prefix") or "RA7",
+            "region": chosen_ord.get("region") or "ME",
+            "accounts": chosen_ord.get("accounts") or [],
+        }
+        created_cnt = chosen_ord.get("created", len(chosen_ord.get("accounts") or []))
+        req_cnt = chosen_ord.get("requested", created_cnt)
+        ref_cnt = chosen_ord.get("refund", 0)
+        info_txt = (
+            f"📦 <b>العملية #{ord_num}</b>\n"
+            f"• المنشأ: <b>{created_cnt}</b> من <b>{req_cnt}</b>\n"
+            f"• السيرفر: <code>{chosen_ord.get('region', '')}</code> | الاسم: <code>{chosen_ord.get('prefix', '')}</code>\n"
+            f"• النقاط المرتجعة: <b>{ref_cnt}</b>\n\n"
+            "اختر صيغة الملف:"
+        )
+        await safe_edit_html(query, info_txt, reply_markup=_format_keyboard(hist_key, lang))
+        return
+
     if data.startswith("fmt_idpass_") or data.startswith("fmt_full_"):
         is_idpass = data.startswith("fmt_idpass_")
         d_key = data.replace("fmt_idpass_", "", 1) if is_idpass else data.replace("fmt_full_", "", 1)
         pending_map = context.bot_data.setdefault("pending_deliveries", {})
-        item = pending_map.pop(d_key, None) or pending_map.pop(f"last_{uid}", None)
+        item = pending_map.get(d_key) or pending_map.get(f"last_{uid}")
         if not item or int(item.get("user_id", 0)) != uid:
             await safe_edit_html(query, "⚠️ انتهت صلاحية هذا الاختيار أو تم إرساله مسبقاً.", reply_markup=main_keyboard(uid))
             return
-        accs = item.get("accounts") or []
-        if not accs:
-            await safe_edit_html(query, "⚠️ لا توجد حسابات جاهزة للإرسال.", reply_markup=main_keyboard(uid))
-            return
-        pfx = item.get("prefix") or "RA7"
-        reg_val = item.get("region") or "ME"
-        mode = "id_pass" if is_idpass else "full"
-        content_str = _format_accounts_content(accs, mode)
-        bio = io.BytesIO(content_str.encode("utf-8"))
-        suffix_lbl = "id_pass" if is_idpass else "full"
-        bio.name = f"{pfx}_{reg_val}_{len(accs)}_{suffix_lbl}.txt"
-        lines = content_str.splitlines()
-        preview_lines = lines[:15]
-        preview_text = tr(lang, "accounts_title") + "\n\n<code>" + "\n".join(html.escape(x) for x in preview_lines) + "</code>"
-        if len(lines) > 15:
-            preview_text += "\n\n" + tr(lang, "more_in_file", n=len(lines))
-        await safe_edit_html(query, f"✅ تم إرسال <b>{len(accs)}</b> حساب بنجاح.", reply_markup=main_keyboard(uid))
-        bio.seek(0)
-        try:
-            await context.bot.send_document(
-                chat_id=uid,
-                document=bio,
-                caption=preview_text if len(preview_text) <= 1024 else f"📋 {len(accs)}",
-                parse_mode="HTML",
-            )
-        except BadRequest:
-            bio.seek(0)
-            await context.bot.send_document(chat_id=uid, document=bio, caption=f"📋 {len(accs)}")
+        await _send_accounts_file_for_item(context, query, uid, lang, item, is_idpass)
         return
 
     if data == "home":
