@@ -21,7 +21,7 @@ if _env_file.exists():
         os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.error import TelegramError
+from telegram.error import BadRequest, Forbidden, TelegramError
 from telegram.ext import (
     ApplicationBuilder,
     CommandHandler,
@@ -71,7 +71,7 @@ def colored_btn(text: str, callback_data: str = None, url: str = None, style: st
         kwargs["callback_data"] = callback_data
     try:
         return InlineKeyboardButton(**kwargs, style=style)
-    except TypeError:
+    except (TypeError, ValueError):
         return InlineKeyboardButton(**kwargs)
 
 
@@ -332,6 +332,31 @@ def _channel_chat_target(ch_ref: str):
     return s
 
 
+async def safe_reply_html(update: Update, text: str, reply_markup=None):
+    if not update.message:
+        return
+    try:
+        await update.message.reply_text(text, parse_mode="HTML", reply_markup=reply_markup)
+    except BadRequest:
+        await update.message.reply_text(text, reply_markup=reply_markup)
+
+
+async def safe_edit_html(query, text: str, reply_markup=None):
+    if not query:
+        return
+    try:
+        await query.edit_message_text(text, parse_mode="HTML", reply_markup=reply_markup)
+    except BadRequest as exc:
+        err_msg = str(exc).lower()
+        if "message is not modified" in err_msg:
+            return
+        try:
+            await query.edit_message_text(text, reply_markup=reply_markup)
+        except TelegramError:
+            if query.message:
+                await query.message.reply_text(text, reply_markup=reply_markup)
+
+
 async def get_unjoined_channels(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> list[str]:
     channels = db.list_required_channels()
     if not channels:
@@ -342,9 +367,9 @@ async def get_unjoined_channels(context: ContextTypes.DEFAULT_TYPE, user_id: int
         try:
             member = await context.bot.get_chat_member(chat_id=target, user_id=user_id)
             status = getattr(member, "status", "")
-            if status in ("left", "kicked", "restricted") and getattr(member, "is_member", False) is False:
+            if status in ("left", "kicked"):
                 missing.append(ch)
-            elif status in ("left", "kicked"):
+            elif status == "restricted" and getattr(member, "is_member", False) is False:
                 missing.append(ch)
         except TelegramError:
             missing.append(ch)
@@ -361,7 +386,10 @@ async def enforce_access_and_referral(update: Update, context: ContextTypes.DEFA
     if not is_protected_staff(uid) and db.is_user_banned(uid):
         msg = tr(db.get_user_language(uid), "banned")
         if update.callback_query:
-            await update.callback_query.answer(msg, show_alert=True)
+            try:
+                await update.callback_query.answer(msg, show_alert=True)
+            except TelegramError:
+                pass
         elif update.message:
             await update.message.reply_text(msg)
         return False
@@ -369,9 +397,9 @@ async def enforce_access_and_referral(update: Update, context: ContextTypes.DEFA
     if not db.has_selected_language(uid):
         prompt = tr("ar", "choose_lang")
         if update.callback_query:
-            await update.callback_query.edit_message_text(prompt, parse_mode="HTML", reply_markup=language_keyboard())
+            await safe_edit_html(update.callback_query, prompt, reply_markup=language_keyboard())
         elif update.message:
-            await update.message.reply_text(prompt, parse_mode="HTML", reply_markup=language_keyboard())
+            await safe_reply_html(update, prompt, reply_markup=language_keyboard())
         return False
 
     missing = await get_unjoined_channels(context, uid)
@@ -388,12 +416,9 @@ async def enforce_access_and_referral(update: Update, context: ContextTypes.DEFA
         kb = InlineKeyboardMarkup(btn_rows)
         msg = tr(lang, "sub_prompt") + "\n" + "\n".join(f"• <code>{c}</code>" for c in missing)
         if update.callback_query:
-            try:
-                await update.callback_query.edit_message_text(msg, parse_mode="HTML", reply_markup=kb)
-            except TelegramError:
-                await update.callback_query.message.reply_text(msg, parse_mode="HTML", reply_markup=kb)
+            await safe_edit_html(update.callback_query, msg, reply_markup=kb)
         elif update.message:
-            await update.message.reply_text(msg, parse_mode="HTML", reply_markup=kb)
+            await safe_reply_html(update, msg, reply_markup=kb)
         return False
 
     awarded, ref_id, bonus_pts = db.try_complete_referral_reward(uid)
@@ -429,7 +454,7 @@ async def render_home_text(user_id: int, full_name: str = "") -> str:
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    if not user:
+    if not user or not update.message:
         return
     uid = user.id
     db.ensure_user(uid, user.username or "", user.full_name or "")
@@ -446,19 +471,15 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             db.bind_referrer(uid, int(raw_ref))
 
     if not db.has_selected_language(uid):
-        await update.message.reply_text(
-            tr("ar", "choose_lang"),
-            parse_mode="HTML",
-            reply_markup=language_keyboard(),
-        )
+        await safe_reply_html(update, tr("ar", "choose_lang"), reply_markup=language_keyboard())
         return
 
     if not await enforce_access_and_referral(update, context):
         return
 
-    await update.message.reply_text(
+    await safe_reply_html(
+        update,
         await render_home_text(uid, user.full_name or ""),
-        parse_mode="HTML",
         reply_markup=main_keyboard(uid),
     )
 
@@ -524,27 +545,20 @@ async def execute_order(
     region = db.set_user_region(uid, region_override) if region_override else u["region"]
 
     if count < 1 or count > db.MAX_BATCH_ACCOUNTS:
-        await status_msg.edit_text(
-            f"⚠️ 1 .. {db.MAX_BATCH_ACCOUNTS}",
-            parse_mode="HTML",
-            reply_markup=shop_keyboard(uid),
-        )
+        await safe_edit_html(status_msg, f"⚠️ 1 .. {db.MAX_BATCH_ACCOUNTS}", reply_markup=shop_keyboard(uid))
         return
 
     total_cost = count * db.POINTS_PER_ACCOUNT
     ok, rem_after_charge = db.charge_points(uid, total_cost, f"order:{count}x{prefix}@{region}")
     if not ok:
-        await status_msg.edit_text(
+        await safe_edit_html(
+            status_msg,
             f"❌ <b>{total_cost}</b> / <b>{rem_after_charge}</b>",
-            parse_mode="HTML",
             reply_markup=shop_keyboard(uid),
         )
         return
 
-    await status_msg.edit_text(
-        f"⚙️ <b>{count}</b> (<code>{prefix}</code> | <code>{region}</code>)...",
-        parse_mode="HTML",
-    )
+    await safe_edit_html(status_msg, f"⚙️ <b>{count}</b> (<code>{prefix}</code> | <code>{region}</code>)...")
 
     loop = asyncio.get_running_loop()
     generated = await loop.run_in_executor(
@@ -562,7 +576,7 @@ async def execute_order(
         f"🌍 <code>{region}</code> | 🏷️ <code>{prefix}</code>\n"
         f"↩️ <b>{refund_amount}</b> | 💎 <b>{final_pts}</b>"
     )
-    await status_msg.edit_text(summary, parse_mode="HTML", reply_markup=main_keyboard(uid))
+    await safe_edit_html(status_msg, summary, reply_markup=main_keyboard(uid))
 
     if generated:
         lines = []
@@ -597,30 +611,42 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db.ensure_user(uid, user.username or "", user.full_name or "")
 
     if not is_protected_staff(uid) and db.is_user_banned(uid):
-        await query.answer(tr(db.get_user_language(uid), "banned"), show_alert=True)
+        try:
+            await query.answer(tr(db.get_user_language(uid), "banned"), show_alert=True)
+        except TelegramError:
+            pass
         return
 
     if data.startswith("setlang_"):
-        await query.answer()
+        try:
+            await query.answer()
+        except TelegramError:
+            pass
         chosen = data.replace("setlang_", "", 1)
         db.set_user_language(uid, chosen)
         if not await enforce_access_and_referral(update, context):
             return
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             await render_home_text(uid, user.full_name or ""),
-            parse_mode="HTML",
             reply_markup=main_keyboard(uid),
         )
         return
 
     if data == "check_subs":
-        await query.answer()
         if not await enforce_access_and_referral(update, context):
-            await query.answer(tr(db.get_user_language(uid), "sub_not_yet"), show_alert=True)
+            try:
+                await query.answer(tr(db.get_user_language(uid), "sub_not_yet"), show_alert=True)
+            except TelegramError:
+                pass
             return
-        await query.edit_message_text(
+        try:
+            await query.answer()
+        except TelegramError:
+            pass
+        await safe_edit_html(
+            query,
             await render_home_text(uid, user.full_name or ""),
-            parse_mode="HTML",
             reply_markup=main_keyboard(uid),
         )
         return
@@ -628,15 +654,18 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await enforce_access_and_referral(update, context):
         return
 
-    await query.answer()
+    try:
+        await query.answer()
+    except TelegramError:
+        pass
     lang = db.get_user_language(uid)
 
     if data == "home":
         context.user_data.pop("awaiting", None)
         context.user_data.pop("wiz", None)
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             await render_home_text(uid, user.full_name or ""),
-            parse_mode="HTML",
             reply_markup=main_keyboard(uid),
         )
         return
@@ -644,9 +673,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "wiz_start":
         context.user_data["wiz"] = {}
         context.user_data["awaiting"] = "wiz_name"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             tr(lang, "step1_ask_name"),
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), "home", "danger")]]),
         )
         return
@@ -658,9 +687,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["wiz"] = wiz
         context.user_data.pop("awaiting", None)
         cost = count * db.POINTS_PER_ACCOUNT
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             tr(lang, "step3_ask_server", count=count, cost=cost),
-            parse_mode="HTML",
             reply_markup=wizard_server_keyboard(uid),
         )
         return
@@ -676,7 +705,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             update,
             context,
             count_val,
-            query.message,
+            query,
             prefix_override=prefix_val,
             region_override=srv,
         )
@@ -688,9 +717,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             me = await context.bot.get_me()
             bot_username = me.username or ""
         invite_link = f"https://t.me/{bot_username}?start={uid}" if bot_username else f"ID: {uid}"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             tr(lang, "invite_msg", reward=db.REFERRAL_REWARD_POINTS, link=invite_link),
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), "home", "danger")]]),
         )
         return
@@ -698,24 +727,24 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "daily_gift":
         ok, info, new_pts = db.claim_daily_gift(uid)
         if ok:
-            await query.edit_message_text(
+            await safe_edit_html(
+                query,
                 tr(lang, "daily_ok", gift=db.DAILY_GIFT_POINTS, pts=new_pts),
-                parse_mode="HTML",
                 reply_markup=main_keyboard(uid),
             )
         else:
-            await query.edit_message_text(
+            await safe_edit_html(
+                query,
                 tr(lang, "daily_wait", rem=info),
-                parse_mode="HTML",
                 reply_markup=main_keyboard(uid),
             )
         return
 
     if data == "my_wallet":
         pts = db.get_points(uid)
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             f"💎 <b>{pts}</b> ({pts // db.POINTS_PER_ACCOUNT})\n🆔 <code>{uid}</code>",
-            parse_mode="HTML",
             reply_markup=main_keyboard(uid),
         )
         return
@@ -723,9 +752,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "shop_menu":
         pts = db.get_points(uid)
         u = db.ensure_user(uid)
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             f"🛒 💎 <b>{pts}</b> | 🌍 <code>{u['region']}</code> | 🏷️ <code>{u['custom_prefix']}</code>",
-            parse_mode="HTML",
             reply_markup=shop_keyboard(uid),
         )
         return
@@ -735,32 +764,32 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if part == "max":
             qty = min(db.MAX_BATCH_ACCOUNTS, db.get_points(uid) // db.POINTS_PER_ACCOUNT)
             if qty <= 0:
-                await query.edit_message_text("❌ 0", parse_mode="HTML", reply_markup=shop_keyboard(uid))
+                await safe_edit_html(query, "❌ 0", reply_markup=shop_keyboard(uid))
                 return
         else:
             qty = int(part)
-        await execute_order(update, context, qty, query.message)
+        await execute_order(update, context, qty, query)
         return
 
     if data == "region_menu":
-        await query.edit_message_text("🌍", parse_mode="HTML", reply_markup=region_keyboard(uid))
+        await safe_edit_html(query, "🌍", reply_markup=region_keyboard(uid))
         return
 
     if data.startswith("reg_"):
         reg = data.replace("reg_", "", 1)
         saved_reg = db.set_user_region(uid, reg)
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             f"✅ <code>{saved_reg}</code>",
-            parse_mode="HTML",
             reply_markup=main_keyboard(uid),
         )
         return
 
     if data == "redeem_prompt":
         context.user_data["awaiting"] = "redeem_code"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             "🎟️",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), "home", "danger")]]),
         )
         return
@@ -768,16 +797,16 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "owner_menu":
         if not is_staff(uid):
             return
-        await query.edit_message_text("👑", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+        await safe_edit_html(query, "👑", reply_markup=owner_keyboard(uid))
         return
 
     if data == "owner_make_code":
         if not is_staff(uid):
             return
         context.user_data["awaiting"] = "owner_make_code"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             "🎟️ <code>20 5</code>",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -786,9 +815,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not is_staff(uid):
             return
         context.user_data["awaiting"] = "owner_add_pts"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             "➕ <code>123456789 40</code>",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -797,9 +826,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not is_staff(uid):
             return
         context.user_data["awaiting"] = "owner_add_ch"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             "📢 <code>@channel</code> أو <code>https://t.me/channel</code> أو <code>-100...</code>",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -810,9 +839,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_del_ch"
         chs = db.list_required_channels()
         ch_list = "\n".join(f"• <code>{c}</code>" for c in chs) or "—"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             f"🗑️ <code>@channel</code>\n{ch_list}",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -821,9 +850,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not is_staff(uid):
             return
         context.user_data["awaiting"] = "owner_ban_user"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             "🚫 <code>123456789</code>",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -832,9 +861,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not is_staff(uid):
             return
         context.user_data["awaiting"] = "owner_unban_user"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             "✅ <code>123456789</code>",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -843,9 +872,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not is_owner(uid):
             return
         context.user_data["awaiting"] = "owner_add_admin"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             "👮 <code>123456789</code>",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -856,9 +885,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_del_admin"
         admins = db.list_admins()
         adm_txt = "\n".join(f"• <code>{a}</code>" for a in admins) or "—"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             f"➖ <code>123456789</code>\n{adm_txt}",
-            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
         )
         return
@@ -871,15 +900,17 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         admins = db.list_admins()
         chs_txt = "\n".join(f"• <code>{c}</code>" for c in chs) or "—"
         adm_txt = ", ".join(f"<code>{a}</code>" for a in admins) or "—"
-        await query.edit_message_text(
+        await safe_edit_html(
+            query,
             f"📊 👥 <b>{st['users']}</b> | 💎 <b>{st['total_points']}</b> | 🎟️ <b>{st['active_codes']}</b> | 🚫 <b>{st['banned']}</b> | 📢 <b>{st['channels']}</b> | 👮 <b>{st['admins']}</b>\n👮 المشرفون: {adm_txt}\n{chs_txt}",
-            parse_mode="HTML",
             reply_markup=owner_keyboard(uid),
         )
         return
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message:
+        return
     if not await enforce_access_and_referral(update, context):
         return
     user = update.effective_user
@@ -893,9 +924,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         saved_prefix = db.set_user_prefix(uid, txt)
         context.user_data["wiz"] = {"prefix": saved_prefix}
         context.user_data["awaiting"] = "wiz_count_text"
-        await update.message.reply_text(
+        await safe_reply_html(
+            update,
             tr(lang, "step2_ask_count", prefix=saved_prefix),
-            parse_mode="HTML",
             reply_markup=wizard_count_keyboard(uid),
         )
         return
@@ -908,9 +939,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data["wiz"] = wiz
             context.user_data.pop("awaiting", None)
             cost = count * db.POINTS_PER_ACCOUNT
-            await update.message.reply_text(
+            await safe_reply_html(
+                update,
                 tr(lang, "step3_ask_server", count=count, cost=cost),
-                parse_mode="HTML",
                 reply_markup=wizard_server_keyboard(uid),
             )
             return
@@ -919,114 +950,118 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("awaiting", None)
         ok, msg, new_pts = db.redeem_point_code(uid, txt)
         icon = "✅" if ok else "❌"
-        await update.message.reply_text(f"{icon} {msg} | 💎 <b>{new_pts}</b>", parse_mode="HTML", reply_markup=main_keyboard(uid))
+        await safe_reply_html(update, f"{icon} {msg} | 💎 <b>{new_pts}</b>", reply_markup=main_keyboard(uid))
         return
 
     if awaiting == "owner_make_code" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         parts = txt.split()
         if len(parts) < 2 or not parts[0].isdigit() or not parts[1].isdigit():
-            await update.message.reply_text("❌ <code>20 5</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ <code>20 5</code>", reply_markup=owner_keyboard(uid))
             return
         pts = int(parts[0])
         uses = int(parts[1])
         custom_code = parts[2] if len(parts) >= 3 else ""
         ok, res_code = db.create_point_code(pts, uses, uid, custom_code)
         if ok:
-            await update.message.reply_text(
+            await safe_reply_html(
+                update,
                 f"✅ <code>{res_code}</code> | 💎 <b>{pts}</b> | 👥 <b>{uses}</b>",
-                parse_mode="HTML",
                 reply_markup=owner_keyboard(uid),
             )
         else:
-            await update.message.reply_text(f"❌ {res_code}", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, f"❌ {res_code}", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_pts" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         parts = txt.split()
         if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
-            await update.message.reply_text("❌ <code>123456789 40</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ <code>123456789 40</code>", reply_markup=owner_keyboard(uid))
             return
         target_id = int(parts[0])
         add_amt = int(parts[1])
         ok, total_user_pts = db.add_points_by_id(target_id, add_amt, f"staff:{uid}")
         if ok:
-            await update.message.reply_text(
+            await safe_reply_html(
+                update,
                 f"✅ <b>+{add_amt}</b> -> <code>{target_id}</code> (<b>{total_user_pts}</b>)",
-                parse_mode="HTML",
                 reply_markup=owner_keyboard(uid),
             )
         else:
-            await update.message.reply_text("❌", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_ch" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         ok, val = db.add_required_channel(txt)
         if ok:
-            await update.message.reply_text(f"✅ <code>{val}</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, f"✅ <code>{val}</code>", reply_markup=owner_keyboard(uid))
         else:
-            await update.message.reply_text(f"❌ {val}", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, f"❌ {val}", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_del_ch" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         ok = db.remove_required_channel(txt)
-        await update.message.reply_text("✅" if ok else "❌", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, "✅" if ok else "❌", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_ban_user" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await update.message.reply_text("❌ <code>123456789</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         if is_protected_staff(target_id):
-            await update.message.reply_text("⚠️", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "⚠️", reply_markup=owner_keyboard(uid))
             return
         db.set_user_ban(target_id, True)
-        await update.message.reply_text(f"🚫 <code>{target_id}</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"🚫 <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_unban_user" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await update.message.reply_text("❌ <code>123456789</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         db.set_user_ban(target_id, False)
-        await update.message.reply_text(f"✅ <code>{target_id}</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"✅ <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_admin" and is_owner(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await update.message.reply_text("❌ <code>123456789</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         if is_owner(target_id):
-            await update.message.reply_text("⚠️", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "⚠️", reply_markup=owner_keyboard(uid))
             return
         db.add_admin(target_id, uid)
-        await update.message.reply_text(f"👮 <code>{target_id}</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"👮 <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_del_admin" and is_owner(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await update.message.reply_text("❌ <code>123456789</code>", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         ok = db.remove_admin(target_id)
-        await update.message.reply_text("✅" if ok else "❌", parse_mode="HTML", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, "✅" if ok else "❌", reply_markup=owner_keyboard(uid))
         return
 
-    await update.message.reply_text(
+    await safe_reply_html(
+        update,
         await render_home_text(uid, user.full_name or ""),
-        parse_mode="HTML",
         reply_markup=main_keyboard(uid),
     )
+
+
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
+    logging.error("Unhandled exception while processing update: %s", context.error, exc_info=context.error)
 
 
 if __name__ == "__main__":
@@ -1036,5 +1071,6 @@ if __name__ == "__main__":
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CallbackQueryHandler(on_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_error_handler(on_error)
     print("🚀 بوت المتجر وتوليد الحسابات يعمل الآن...")
     app.run_polling()
