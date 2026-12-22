@@ -1373,12 +1373,13 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await safe_reply_html(update, tr(lang, "bad_name"), reply_markup=back_keyboard(lang))
             return
         txt = cleaned_txt
-        saved_prefix = db.set_user_prefix(uid, txt)
-        context.user_data["wiz"] = {"prefix": saved_prefix}
+        db.set_user_prefix(uid, txt)
+        chosen_prefix = txt
+        context.user_data["wiz"] = {"prefix": chosen_prefix}
         context.user_data["awaiting"] = "wiz_count_text"
         await safe_reply_html(
             update,
-            tr(lang, "step2_ask_count", prefix=saved_prefix, max=db.MAX_BATCH_ACCOUNTS),
+            tr(lang, "step2_ask_count", prefix=chosen_prefix, max=db.MAX_BATCH_ACCOUNTS),
             reply_markup=wizard_count_keyboard(uid),
         )
         return

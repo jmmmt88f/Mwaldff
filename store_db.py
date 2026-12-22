@@ -353,12 +353,17 @@ def get_points(user_id: int) -> int:
 
 
 def set_user_prefix(user_id: int, prefix: str) -> str:
-    clean = re.sub(r"[^A-Za-z0-9_-]", "", (prefix or "").strip())[:14]
-    if not clean:
-        clean = DEFAULT_PREFIX
+    s = (prefix or "").strip()
+    cleaned = "".join(
+        ch for ch in s
+        if ch.isprintable() and ord(ch) not in (0x200B, 0x200C, 0x200D, 0xFEFF)
+    )
+    cleaned = " ".join(cleaned.split())[:20]
+    if not cleaned:
+        cleaned = DEFAULT_PREFIX
     with get_conn() as conn:
-        conn.execute("UPDATE users SET custom_prefix = ? WHERE user_id = ?", (clean, user_id))
-    return clean
+        conn.execute("UPDATE users SET custom_prefix = ? WHERE user_id = ?", (cleaned, user_id))
+    return cleaned
 
 
 def set_user_region(user_id: int, region: str) -> str:

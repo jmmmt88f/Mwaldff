@@ -883,7 +883,7 @@ class AccountGenerator:
                     "gpu_version": dev_tuple[3],
                 }
 
-                nick = generate_random_name(prefix)
+                nick = _sanitize_game_name(prefix, fallback=Config.NICK_PREFIX)
                 mreg_nick = api.major_register(eff_rel, access_token, open_id, nick, eff_gv, login_url, lang, prefix=prefix)
                 if not mreg_nick:
                     continue
