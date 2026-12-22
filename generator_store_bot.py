@@ -58,6 +58,14 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 OWNER_ID = int(os.environ.get("OWNER_ID", "0") or "0")
+STORE_NAME = os.environ.get("STORE_NAME", "").strip() or "Nova Store"
+BUY_URL = os.environ.get("BUY_URL", "").strip()  # رابط شراء النقاط (اختياري)
+
+# توليد واحد في كل مرة، وباقي البوت يبقى يستجيب
+GENERATION_LOCK = asyncio.Lock()
+
+# المستويات: (الحد الأدنى من الحسابات، الشارة)
+RANKS = [(0, "🥉 Bronze"), (50, "🥈 Silver"), (250, "🥇 Gold"), (1000, "💎 Diamond")]
 
 
 def is_owner(user_id: int) -> bool:
@@ -73,9 +81,21 @@ def is_protected_staff(user_id: int) -> bool:
 
 
 def colored_btn(text: str, callback_data: str = None, url: str = None, style: str = "primary") -> InlineKeyboardButton:
+    # الألوان: primary أزرق، success أخضر، danger أحمر
+    extra = {"style": style}
     if url is not None:
-        return InlineKeyboardButton(text=text, url=url)
-    return InlineKeyboardButton(text=text, callback_data=callback_data or "home")
+        return InlineKeyboardButton(text=text, url=url, api_kwargs=extra)
+    return InlineKeyboardButton(text=text, callback_data=callback_data or "home", api_kwargs=extra)
+
+
+def rank_line(total: int) -> str:
+    idx = max(i for i, (need, _) in enumerate(RANKS) if total >= need)
+    low, badge = RANKS[idx]
+    if idx == len(RANKS) - 1:
+        return f"{badge}  ▰▰▰▰▰"
+    high = RANKS[idx + 1][0]
+    filled = (total - low) * 5 // (high - low)
+    return f"{badge}  {'▰' * filled}{'▱' * (5 - filled)}  {total}/{high}"
 
 
 # =====================================================
@@ -83,19 +103,21 @@ def colored_btn(text: str, callback_data: str = None, url: str = None, style: st
 # =====================================================
 TEXTS = {
     "ar": {
+        "btn_wheel": "🎡 عجلة الحظ",
+        "btn_top": "🏆 المتصدرون",
+        "btn_buy": "💳 شراء نقاط",
+        "btn_lang": "🌐 اللغة",
+        "wheel_spin": "🎡 <b>العجلة تدور...</b>\n\n{strip}",
+        "wheel_win": "🎉 <b>مبروك! ربحت {prize} نقطة</b>\n\n💎 رصيدك: <b>{pts}</b>\n⏰ لفة جديدة بعد 24 ساعة.",
+        "wheel_lose": "😅 <b>لم تربح هذه المرة</b>\n\n💎 رصيدك: <b>{pts}</b>\n⏰ جرب مرة أخرى بعد 24 ساعة.",
+        "wheel_wait": "⏳ استخدمت لفة اليوم.\nارجع بعد: <b>{rem}</b>",
+        "streak_info": "🔥 أيام متتالية: <b>{streak}</b>\n🎁 مكافأة إضافية <b>{bonus}</b> نقاط كل {every} أيام.",
+        "top": "🏆 <b>أكثر المستخدمين إنشاءً</b>\n\n{rows}",
+        "top_empty": "لا توجد نتائج بعد. كن أول المتصدرين!",
         "banned": "🚫 تم حظرك من استخدام هذا البوت.",
         "private_only": "استخدم البوت في المحادثة الخاصة فقط.",
         "choose_lang": "🌐 <b>اختر لغتك:</b>",
-        "home": (
-            "✨ <b>متجر الحسابات</b>\n\n"
-            "💎 رصيدك: <b>{pts}</b> نقطة\n"
-            "📦 يكفي لإنشاء: <b>{can_buy}</b> حساب\n"
-            "💰 سعر الحساب: <b>{price}</b> نقطة\n\n"
-            "⚙️ <b>إعداداتك</b>\n"
-            "• الاسم: <code>{prefix}</code>\n"
-            "• السيرفر: <code>{region}</code>\n\n"
-            "👇 اختر من الأزرار:"
-        ),
+        "home": "✨ <b>{store}</b> ✨\n━━━━━━━━━━━━\n{rank}\n\n💎 الرصيد: <b>{pts}</b> نقطة\n📦 يكفي لـ: <b>{can_buy}</b> حساب\n📊 أنشأت: <b>{total}</b> حساب\n🔥 أيامك المتتالية: <b>{streak}</b>\n━━━━━━━━━━━━\n🏷️ <code>{prefix}</code>  •  🌍 <code>{region}</code>  •  💰 {price} نقطة/حساب",
         "btn_wizard": "⚡ إنشاء حسابات",
         "btn_server": "🌍 تغيير السيرفر",
         "btn_shop": "🛒 شراء سريع",
@@ -143,19 +165,21 @@ TEXTS = {
         "ref_bonus_owner": "🎉 انضم صديق عبر رابطك، وحصلت على <b>{pts}</b> نقاط.",
     },
     "en": {
+        "btn_wheel": "🎡 Lucky wheel",
+        "btn_top": "🏆 Leaderboard",
+        "btn_buy": "💳 Buy points",
+        "btn_lang": "🌐 Language",
+        "wheel_spin": "🎡 <b>Spinning...</b>\n\n{strip}",
+        "wheel_win": "🎉 <b>You won {prize} points!</b>\n\n💎 Balance: <b>{pts}</b>\n⏰ Next spin in 24 hours.",
+        "wheel_lose": "😅 <b>No prize this time</b>\n\n💎 Balance: <b>{pts}</b>\n⏰ Try again in 24 hours.",
+        "wheel_wait": "⏳ You already spun today.\nCome back in: <b>{rem}</b>",
+        "streak_info": "🔥 Daily streak: <b>{streak}</b>\n🎁 Extra <b>{bonus}</b> points every {every} days.",
+        "top": "🏆 <b>Top creators</b>\n\n{rows}",
+        "top_empty": "No results yet. Be the first!",
         "banned": "🚫 You are banned from using this bot.",
         "private_only": "Please use the bot in a private chat.",
         "choose_lang": "🌐 <b>Choose your language:</b>",
-        "home": (
-            "✨ <b>Account Store</b>\n\n"
-            "💎 Balance: <b>{pts}</b> points\n"
-            "📦 Enough for: <b>{can_buy}</b> accounts\n"
-            "💰 Price per account: <b>{price}</b> points\n\n"
-            "⚙️ <b>Your settings</b>\n"
-            "• Name: <code>{prefix}</code>\n"
-            "• Server: <code>{region}</code>\n\n"
-            "👇 Choose a button:"
-        ),
+        "home": "✨ <b>{store}</b> ✨\n━━━━━━━━━━━━\n{rank}\n\n💎 Balance: <b>{pts}</b> points\n📦 Enough for: <b>{can_buy}</b> accounts\n📊 Created: <b>{total}</b> accounts\n🔥 Daily streak: <b>{streak}</b>\n━━━━━━━━━━━━\n🏷️ <code>{prefix}</code>  •  🌍 <code>{region}</code>  •  💰 {price} pts/account",
         "btn_wizard": "⚡ Create accounts",
         "btn_server": "🌍 Change server",
         "btn_shop": "🛒 Quick buy",
@@ -203,19 +227,21 @@ TEXTS = {
         "ref_bonus_owner": "🎉 A friend joined with your link. You earned <b>{pts}</b> points.",
     },
     "fr": {
+        "btn_wheel": "🎡 Roue de la chance",
+        "btn_top": "🏆 Classement",
+        "btn_buy": "💳 Acheter des points",
+        "btn_lang": "🌐 Langue",
+        "wheel_spin": "🎡 <b>La roue tourne...</b>\n\n{strip}",
+        "wheel_win": "🎉 <b>Vous gagnez {prize} points !</b>\n\n💎 Solde : <b>{pts}</b>\n⏰ Prochain tour dans 24 h.",
+        "wheel_lose": "😅 <b>Pas de gain cette fois</b>\n\n💎 Solde : <b>{pts}</b>\n⏰ Réessayez dans 24 h.",
+        "wheel_wait": "⏳ Tour du jour déjà utilisé.\nRevenez dans : <b>{rem}</b>",
+        "streak_info": "🔥 Jours d'affilée : <b>{streak}</b>\n🎁 <b>{bonus}</b> points en plus tous les {every} jours.",
+        "top": "🏆 <b>Meilleurs créateurs</b>\n\n{rows}",
+        "top_empty": "Aucun résultat. Soyez le premier !",
         "banned": "🚫 Vous êtes banni de ce bot.",
         "private_only": "Utilisez le bot en conversation privée.",
         "choose_lang": "🌐 <b>Choisissez votre langue :</b>",
-        "home": (
-            "✨ <b>Boutique de comptes</b>\n\n"
-            "💎 Solde : <b>{pts}</b> points\n"
-            "📦 Suffisant pour : <b>{can_buy}</b> comptes\n"
-            "💰 Prix par compte : <b>{price}</b> points\n\n"
-            "⚙️ <b>Vos réglages</b>\n"
-            "• Nom : <code>{prefix}</code>\n"
-            "• Serveur : <code>{region}</code>\n\n"
-            "👇 Choisissez un bouton :"
-        ),
+        "home": "✨ <b>{store}</b> ✨\n━━━━━━━━━━━━\n{rank}\n\n💎 Solde : <b>{pts}</b> points\n📦 Suffisant pour : <b>{can_buy}</b> comptes\n📊 Créés : <b>{total}</b> comptes\n🔥 Jours d'affilée : <b>{streak}</b>\n━━━━━━━━━━━━\n🏷️ <code>{prefix}</code>  •  🌍 <code>{region}</code>  •  💰 {price} pts/compte",
         "btn_wizard": "⚡ Créer des comptes",
         "btn_server": "🌍 Changer de serveur",
         "btn_shop": "🛒 Achat rapide",
@@ -301,26 +327,19 @@ def language_keyboard() -> InlineKeyboardMarkup:
 
 def main_keyboard(user_id: int) -> InlineKeyboardMarkup:
     lang = db.get_user_language(user_id)
+    def b(key, data, style="primary", **fmt):
+        return colored_btn(tr(lang, key, **fmt), callback_data=data, style=style)
+
     rows = [
-        [
-            colored_btn(tr(lang, "btn_wizard"), callback_data="wiz_start"),
-        ],
-        [
-            colored_btn(tr(lang, "btn_shop"), callback_data="shop_menu"),
-            colored_btn(tr(lang, "btn_server"), callback_data="region_menu"),
-        ],
-        [
-            colored_btn(tr(lang, "btn_wallet"), callback_data="my_wallet"),
-            colored_btn(tr(lang, "btn_code"), callback_data="redeem_prompt"),
-        ],
-        [
-            colored_btn(tr(lang, "btn_daily", n=db.DAILY_GIFT_POINTS), callback_data="daily_gift"),
-            colored_btn(tr(lang, "btn_invite", n=db.REFERRAL_REWARD_POINTS), callback_data="invite_menu"),
-        ],
-        [
-            colored_btn(tr(lang, "btn_help"), callback_data="help_menu"),
-        ],
+        [b("btn_wizard", "wiz_start", "success")],
+        [b("btn_wheel", "wheel", "danger"), b("btn_daily", "daily_gift", "danger", n=db.DAILY_GIFT_POINTS)],
+        [b("btn_shop", "shop_menu"), b("btn_server", "region_menu")],
+        [b("btn_wallet", "my_wallet"), b("btn_top", "top")],
+        [b("btn_invite", "invite_menu", "success", n=db.REFERRAL_REWARD_POINTS), b("btn_code", "redeem_prompt", "success")],
+        [b("btn_help", "help_menu"), b("btn_lang", "lang_menu")],
     ]
+    if BUY_URL:
+        rows.insert(1, [colored_btn(tr(lang, "btn_buy"), url=BUY_URL, style="success")])
     if is_staff(user_id):
         rows.append([
             colored_btn(tr(lang, "btn_staff"), callback_data="owner_menu"),
@@ -540,9 +559,14 @@ async def render_home_text(user_id: int, full_name: str = "") -> str:
     lang = db.get_user_language(user_id)
     pts = int(u["points"])
     can_buy = pts // db.POINTS_PER_ACCOUNT
+    total = db.generated_count(user_id)
     return tr(
         lang,
         "home",
+        store=html.escape(STORE_NAME),
+        rank=rank_line(total),
+        total=total,
+        streak=db.daily_streak(user_id),
         pts=pts,
         can_buy=can_buy,
         price=db.POINTS_PER_ACCOUNT,
@@ -681,10 +705,11 @@ async def execute_order(
     await safe_edit_html(status_msg, tr(lang, "working", count=count, prefix=prefix, region=region))
 
     loop = asyncio.get_running_loop()
-    generated = await loop.run_in_executor(
-        None,
-        lambda: _generate_resilient_batch(count=count, region=region, prefix=prefix),
-    )
+    async with GENERATION_LOCK:
+        generated = await loop.run_in_executor(
+            None,
+            lambda: _generate_resilient_batch(count=count, region=region, prefix=prefix),
+        )
 
     success_count = len(generated)
     failed_count = max(0, count - success_count)
@@ -878,17 +903,44 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "daily_gift":
         ok, info, new_pts = db.claim_daily_gift(uid)
         if ok:
-            await safe_edit_html(
-                query,
-                tr(lang, "daily_ok", gift=db.DAILY_GIFT_POINTS, pts=new_pts),
-                reply_markup=main_keyboard(uid),
-            )
+            bonus = db.award_streak_bonus(uid)
+            text = tr(lang, "daily_ok", gift=db.DAILY_GIFT_POINTS + bonus, pts=new_pts + bonus)
         else:
-            await safe_edit_html(
-                query,
-                tr(lang, "daily_wait", rem=info),
-                reply_markup=main_keyboard(uid),
-            )
+            text = tr(lang, "daily_wait", rem=info)
+        text += "\n\n" + tr(
+            lang, "streak_info",
+            streak=db.daily_streak(uid), bonus=db.STREAK_BONUS_POINTS, every=db.STREAK_BONUS_EVERY,
+        )
+        await safe_edit_html(query, text, reply_markup=main_keyboard(uid))
+        return
+
+    if data == "wheel":
+        # النتيجة تُحفظ أولاً، والحركة للعرض فقط
+        ok, result, pts = db.spin_wheel(uid)
+        if not ok:
+            await safe_edit_html(query, tr(lang, "wheel_wait", rem=result), reply_markup=back_keyboard(lang))
+            return
+        faces = ["0️⃣", "1️⃣", "2️⃣", "3️⃣", "5️⃣", "🔟"]
+        for step in range(4):
+            strip = "  ".join(faces[(step + i) % len(faces)] for i in range(3))
+            await safe_edit_html(query, tr(lang, "wheel_spin", strip=f"▶️  {strip}  ◀️"))
+            await asyncio.sleep(0.6)
+        key = "wheel_win" if result else "wheel_lose"
+        await safe_edit_html(query, tr(lang, key, prize=result, pts=pts), reply_markup=back_keyboard(lang))
+        return
+
+    if data == "top":
+        medals = ["🥇", "🥈", "🥉"]
+        rows = []
+        for i, (name, total) in enumerate(db.top_creators()):
+            short = (name or "User")[:3] + "***"
+            rows.append(f"{medals[i] if i < 3 else f'{i + 1}.'} {html.escape(short)} — <b>{total}</b>")
+        text = tr(lang, "top", rows="\n".join(rows) or tr(lang, "top_empty"))
+        await safe_edit_html(query, text, reply_markup=back_keyboard(lang))
+        return
+
+    if data == "lang_menu":
+        await safe_edit_html(query, tr(lang, "choose_lang"), reply_markup=language_keyboard())
         return
 
     if data == "my_wallet":
@@ -1238,7 +1290,7 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
 if __name__ == "__main__":
     if not TELEGRAM_BOT_TOKEN:
         raise RuntimeError("يرجى ضبط متغير البيئة TELEGRAM_BOT_TOKEN قبل التشغيل.")
-    app = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).post_init(setup_commands).build()
+    app = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).concurrent_updates(True).post_init(setup_commands).build()
     app.add_handler(CommandHandler("start", cmd_start, filters=filters.ChatType.PRIVATE))
     app.add_handler(CommandHandler("help", cmd_help, filters=filters.ChatType.PRIVATE))
     app.add_handler(CallbackQueryHandler(on_callback))
