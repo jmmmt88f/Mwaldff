@@ -62,6 +62,7 @@ STORE_NAME = os.environ.get("STORE_NAME", "").strip() or "Nova Store"
 BUY_URL = os.environ.get("BUY_URL", "").strip()  # رابط شراء النقاط (اختياري)
 
 # توليد واحد في كل مرة، وباقي البوت يبقى يستجيب
+GENERATION_LOCK = asyncio.Lock()
 
 # المستويات: (الحد الأدنى من الحسابات، الشارة)
 RANKS = [(0, "🥉 Bronze"), (50, "🥈 Silver"), (250, "🥇 Gold"), (1000, "💎 Diamond")]
@@ -672,6 +673,37 @@ def _generate_resilient_batch(count: int, region: str, prefix: str) -> list[dict
     return results[:count]
 
 
+
+def _format_accounts_content(accounts: list[dict], mode: str) -> str:
+    lines = []
+    for idx, acc in enumerate(accounts, 1):
+        uid_val = acc.get("uid") or acc.get("id") or ""
+        pwd_val = acc.get("password") or ""
+        name_val = acc.get("name") or ""
+        reg_val = acc.get("region") or ""
+        if mode == "id_pass":
+            lines.append(f"{uid_val}:{pwd_val}")
+        else:
+            lines.append(f"{idx}. Name: {name_val} | UID: {uid_val} | Password: {pwd_val} | Region: {reg_val}")
+    return "\n".join(lines)
+
+
+def _format_keyboard(token_key: str, lang: str) -> InlineKeyboardMarkup:
+    if lang == "en":
+        b1 = "🔑 id:pass only"
+        b2 = "📄 Full details"
+    elif lang == "fr":
+        b1 = "🔑 id:pass uniquement"
+        b2 = "📄 Détails complets"
+    else:
+        b1 = "🔑 id:pass فقط"
+        b2 = "📄 كل شيء معاً (الاسم + UID + الباسورد + السيرفر)"
+    return InlineKeyboardMarkup([
+        [colored_btn(b1, callback_data=f"fmt_idpass_{token_key}", style="success")],
+        [colored_btn(b2, callback_data=f"fmt_full_{token_key}", style="primary")],
+    ])
+
+
 async def execute_order(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -704,6 +736,7 @@ async def execute_order(
     await safe_edit_html(status_msg, tr(lang, "working", count=count, prefix=prefix, region=region))
 
     loop = asyncio.get_running_loop()
+    async with GENERATION_LOCK:
         generated = await loop.run_in_executor(
             None,
             lambda: _generate_resilient_batch(count=count, region=region, prefix=prefix),
@@ -722,26 +755,40 @@ async def execute_order(
     await safe_edit_html(status_msg, summary, reply_markup=main_keyboard(uid))
 
     if generated:
-        lines = []
-        for idx, acc in enumerate(generated, 1):
-            lines.append(
-                f"{idx}. Name: {acc.get('name')} | UID: {acc.get('uid')} | Password: {acc.get('password')} | Region: {acc.get('region')}"
+        pending_map = context.bot_data.setdefault("pending_deliveries", {})
+        # Keep map bounded so memory stays small
+        if len(pending_map) > 500:
+            oldest_keys = list(pending_map.keys())[:100]
+            for ok_key in oldest_keys:
+                pending_map.pop(ok_key, None)
+        delivery_key = f"{uid}_{int(time.time() * 1000)}"
+        pending_map[delivery_key] = {
+            "user_id": uid,
+            "prefix": prefix,
+            "region": region,
+            "requested": count,
+            "refund": refund_amount,
+            "accounts": generated,
+        }
+        if lang == "en":
+            ask_fmt = (
+                f"📦 Ready: <b>{success_count}</b> / <b>{count}</b> accounts"
+                + (f" (refunded <b>{refund_amount}</b> pts for unfulfilled).\n" if failed_count > 0 else ".\n")
+                + "How would you like to receive them?"
             )
-        txt_payload = "\n".join(lines).encode("utf-8")
-        bio = io.BytesIO(txt_payload)
-        bio.name = f"{prefix}_{region}_{success_count}.txt"
-
-        preview_lines = lines[:15]
-        preview_text = tr(lang, "accounts_title") + "\n\n<code>" + "\n\n".join(html.escape(x) for x in preview_lines) + "</code>"
-        if len(lines) > 15:
-            preview_text += "\n\n" + tr(lang, "more_in_file", n=len(lines))
-
-        await context.bot.send_document(
-            chat_id=uid,
-            document=bio,
-            caption=preview_text if len(preview_text) <= 1024 else f"📋 {success_count}",
-            parse_mode="HTML",
-        )
+        elif lang == "fr":
+            ask_fmt = (
+                f"📦 Prêts : <b>{success_count}</b> / <b>{count}</b> comptes"
+                + (f" (<b>{refund_amount}</b> pts remboursés pour le reste).\n" if failed_count > 0 else ".\n")
+                + "Comment souhaitez-vous les recevoir ?"
+            )
+        else:
+            ask_fmt = (
+                f"📦 الجاهز: <b>{success_count}</b> من أصل <b>{count}</b> حساب"
+                + (f" (وتم إرجاع <b>{refund_amount}</b> نقطة للباقي غير المولّد).\n" if failed_count > 0 else ".\n")
+                + "اختر كيف تريد استلام الحسابات:"
+            )
+        await safe_reply_html(update, ask_fmt, reply_markup=_format_keyboard(delivery_key, lang))
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -875,15 +922,13 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         count_val = int(wiz["count"])
         context.user_data.pop("wiz", None)
         context.user_data.pop("awaiting", None)
-        asyncio.create_task(
-            execute_order(
-                update,
-                context,
-                count_val,
-                query,
-                prefix_override=prefix_val,
-                region_override=srv,
-            )
+        await execute_order(
+            update,
+            context,
+            count_val,
+            query,
+            prefix_override=prefix_val,
+            region_override=srv,
         )
         return
 
@@ -971,7 +1016,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
         else:
             qty = int(part)
-        asyncio.create_task(execute_order(update, context, qty, query))
+        await execute_order(update, context, qty, query)
         return
 
     if data == "region_menu":
