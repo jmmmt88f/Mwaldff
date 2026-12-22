@@ -47,8 +47,8 @@ try:
     from guest_generator import AccountGenerator
 except ImportError as exc:
     raise RuntimeError(
-        "ØªØ¹Ø°Ø± Ø§ÙØ¹Ø«ÙØ± Ø¹ÙÙ ÙÙÙ guest_generator.py ÙÙ ÙÙØ³ Ø§ÙÙØ¬ÙØ¯. "
-        "ØªØ£ÙØ¯ ÙÙ ÙØ¬ÙØ¯Ù Ø¨Ø¬Ø§ÙØ¨ generator_store_bot.py."
+        "تعذر العثور على ملف guest_generator.py في نفس المجلد. "
+        "تأكد من وجوده بجانب generator_store_bot.py."
     ) from exc
 
 logging.basicConfig(
@@ -63,7 +63,7 @@ STORE_NAME = os.environ.get("STORE_NAME", "").strip() or "Nova Store"
 BUY_URL = os.environ.get("BUY_URL", "").strip()
 USER_ORDERS_FILE = BASE_DIR / "user_order_history.json"
 
-RANKS = [(0, "ð¥ Bronze"), (50, "ð¥ Silver"), (250, "ð¥ Gold"), (1000, "ð Diamond")]
+RANKS = [(0, "🥉 Bronze"), (50, "🥈 Silver"), (250, "🥇 Gold"), (1000, "💎 Diamond")]
 
 
 def is_owner(user_id: int) -> bool:
@@ -79,7 +79,7 @@ def is_protected_staff(user_id: int) -> bool:
 
 
 def colored_btn(text: str, callback_data: str = None, url: str = None, style: str = "primary") -> InlineKeyboardButton:
-    # Ø§ÙØ£ÙÙØ§Ù: primary Ø£Ø²Ø±ÙØ success Ø£Ø®Ø¶Ø±Ø danger Ø£Ø­ÙØ±
+    # الألوان: primary أزرق، success أخضر، danger أحمر
     extra = {"style": style}
     if url is not None:
         return InlineKeyboardButton(text=text, url=url, api_kwargs=extra)
@@ -143,201 +143,201 @@ def rank_line(total: int) -> str:
     idx = max(i for i, (need, _) in enumerate(RANKS) if total >= need)
     low, badge = RANKS[idx]
     if idx == len(RANKS) - 1:
-        return f"{badge}  â°â°â°â°â°"
+        return f"{badge}  ▰▰▰▰▰"
     high = RANKS[idx + 1][0]
     filled = (total - low) * 5 // (high - low)
-    return f"{badge}  {'â°' * filled}{'â±' * (5 - filled)}  {total}/{high}"
+    return f"{badge}  {'▰' * filled}{'▱' * (5 - filled)}  {total}/{high}"
 
 
 TEXTS = {
     "ar": {
-        "btn_wheel": "ð¡ Ø¹Ø¬ÙØ© Ø§ÙØ­Ø¸",
-        "btn_top": "ð Ø§ÙÙØªØµØ¯Ø±ÙÙ",
-        "btn_buy": "ð³ Ø´Ø±Ø§Ø¡ ÙÙØ§Ø·",
-        "btn_lang": "ð Ø§ÙÙØºØ©",
-        "btn_history": "ð Ø­Ø³Ø§Ø¨Ø§ØªÙ Ø§ÙØ³Ø§Ø¨ÙØ©",
-        "wheel_spin": "ð¡ <b>Ø§ÙØ¹Ø¬ÙØ© ØªØ¯ÙØ±...</b>\n\n{strip}",
-        "wheel_win": "ð <b>ÙØ¨Ø±ÙÙ! Ø±Ø¨Ø­Øª {prize} ÙÙØ·Ø©</b>\n\nð Ø±ØµÙØ¯Ù: <b>{pts}</b>\nâ° ÙÙØ© Ø¬Ø¯ÙØ¯Ø© Ø¨Ø¹Ø¯ 24 Ø³Ø§Ø¹Ø©.",
-        "wheel_lose": "ð <b>ÙÙ ØªØ±Ø¨Ø­ ÙØ°Ù Ø§ÙÙØ±Ø©</b>\n\nð Ø±ØµÙØ¯Ù: <b>{pts}</b>\nâ° Ø¬Ø±Ø¨ ÙØ±Ø© Ø£Ø®Ø±Ù Ø¨Ø¹Ø¯ 24 Ø³Ø§Ø¹Ø©.",
-        "wheel_wait": "â³ Ø§Ø³ØªØ®Ø¯ÙØª ÙÙØ© Ø§ÙÙÙÙ.\nØ§Ø±Ø¬Ø¹ Ø¨Ø¹Ø¯: <b>{rem}</b>",
-        "streak_info": "ð¥ Ø£ÙØ§Ù ÙØªØªØ§ÙÙØ©: <b>{streak}</b>\nð ÙÙØ§ÙØ£Ø© Ø¥Ø¶Ø§ÙÙØ© <b>{bonus}</b> ÙÙØ§Ø· ÙÙ {every} Ø£ÙØ§Ù.",
-        "top": "ð <b>Ø£ÙØ«Ø± Ø§ÙÙØ³ØªØ®Ø¯ÙÙÙ Ø¥ÙØ´Ø§Ø¡Ù</b>\n\n{rows}",
-        "top_empty": "ÙØ§ ØªÙØ¬Ø¯ ÙØªØ§Ø¦Ø¬ Ø¨Ø¹Ø¯. ÙÙ Ø£ÙÙ Ø§ÙÙØªØµØ¯Ø±ÙÙ!",
-        "banned": "ð« ØªÙ Ø­Ø¸Ø±Ù ÙÙ Ø§Ø³ØªØ®Ø¯Ø§Ù ÙØ°Ø§ Ø§ÙØ¨ÙØª.",
-        "private_only": "Ø§Ø³ØªØ®Ø¯Ù Ø§ÙØ¨ÙØª ÙÙ Ø§ÙÙØ­Ø§Ø¯Ø«Ø© Ø§ÙØ®Ø§ØµØ© ÙÙØ·.",
-        "choose_lang": "ð <b>Ø§Ø®ØªØ± ÙØºØªÙ:</b>",
-        "home": "â¨ <b>{store}</b> â¨\nââââââââââââ\n{rank}\n\nð Ø§ÙØ±ØµÙØ¯: <b>{pts}</b> ÙÙØ·Ø©\nð¦ ÙÙÙÙ ÙÙ: <b>{can_buy}</b> Ø­Ø³Ø§Ø¨\nð Ø£ÙØ´Ø£Øª: <b>{total}</b> Ø­Ø³Ø§Ø¨\nð¥ Ø£ÙØ§ÙÙ Ø§ÙÙØªØªØ§ÙÙØ©: <b>{streak}</b>\nââââââââââââ\nð·ï¸ <code>{prefix}</code>  â¢  ð <code>{region}</code>  â¢  ð° {price} ÙÙØ·Ø©/Ø­Ø³Ø§Ø¨",
-        "btn_wizard": "â¡ Ø¥ÙØ´Ø§Ø¡ Ø­Ø³Ø§Ø¨Ø§Øª",
-        "btn_server": "ð ØªØºÙÙØ± Ø§ÙØ³ÙØ±ÙØ±",
-        "btn_shop": "ð Ø´Ø±Ø§Ø¡ Ø³Ø±ÙØ¹",
-        "btn_invite": "ð Ø¯Ø¹ÙØ© ØµØ¯ÙÙ (+{n})",
-        "btn_daily": "âï¸ ÙØ¯ÙØ© ÙÙÙÙØ© (+{n})",
-        "btn_code": "ðï¸ Ø¥Ø¯Ø®Ø§Ù ÙÙØ¯",
-        "btn_wallet": "ð Ø±ØµÙØ¯Ù",
-        "btn_help": "â Ø·Ø±ÙÙØ© Ø§ÙØ§Ø³ØªØ®Ø¯Ø§Ù",
-        "btn_staff": "ð ÙÙØ­Ø© Ø§ÙØ¥Ø¯Ø§Ø±Ø©",
-        "btn_back": "ð Ø§ÙØ±Ø¦ÙØ³ÙØ©",
-        "btn_keep_name": "â Ø§Ø³ØªØ®Ø¯Ù Ø§ÙØ§Ø³Ù: {prefix}",
+        "btn_wheel": "🎡 عجلة الحظ",
+        "btn_top": "🏆 المتصدرون",
+        "btn_buy": "💳 شراء نقاط",
+        "btn_lang": "🌐 اللغة",
+        "btn_history": "📂 حساباتي السابقة",
+        "wheel_spin": "🎡 <b>العجلة تدور...</b>\n\n{strip}",
+        "wheel_win": "🎉 <b>مبروك! ربحت {prize} نقطة</b>\n\n💎 رصيدك: <b>{pts}</b>\n⏰ لفة جديدة بعد 24 ساعة.",
+        "wheel_lose": "😅 <b>لم تربح هذه المرة</b>\n\n💎 رصيدك: <b>{pts}</b>\n⏰ جرب مرة أخرى بعد 24 ساعة.",
+        "wheel_wait": "⏳ استخدمت لفة اليوم.\nارجع بعد: <b>{rem}</b>",
+        "streak_info": "🔥 أيام متتالية: <b>{streak}</b>\n🎁 مكافأة إضافية <b>{bonus}</b> نقاط كل {every} أيام.",
+        "top": "🏆 <b>أكثر المستخدمين إنشاءً</b>\n\n{rows}",
+        "top_empty": "لا توجد نتائج بعد. كن أول المتصدرين!",
+        "banned": "🚫 تم حظرك من استخدام هذا البوت.",
+        "private_only": "استخدم البوت في المحادثة الخاصة فقط.",
+        "choose_lang": "🌐 <b>اختر لغتك:</b>",
+        "home": "✨ <b>{store}</b> ✨\n━━━━━━━━━━━━\n{rank}\n\n💎 الرصيد: <b>{pts}</b> نقطة\n📦 يكفي لـ: <b>{can_buy}</b> حساب\n📊 أنشأت: <b>{total}</b> حساب\n🔥 أيامك المتتالية: <b>{streak}</b>\n━━━━━━━━━━━━\n🏷️ <code>{prefix}</code>  •  🌍 <code>{region}</code>  •  💰 {price} نقطة/حساب",
+        "btn_wizard": "⚡ إنشاء حسابات",
+        "btn_server": "🌍 تغيير السيرفر",
+        "btn_shop": "🛒 شراء سريع",
+        "btn_invite": "🎁 دعوة صديق (+{n})",
+        "btn_daily": "☀️ هدية يومية (+{n})",
+        "btn_code": "🎟️ إدخال كود",
+        "btn_wallet": "💎 رصيدي",
+        "btn_help": "❓ طريقة الاستخدام",
+        "btn_staff": "👑 لوحة الإدارة",
+        "btn_back": "🔙 الرئيسية",
+        "btn_keep_name": "✅ استخدم الاسم: {prefix}",
         "help": (
-            "â <b>Ø·Ø±ÙÙØ© Ø§ÙØ§Ø³ØªØ®Ø¯Ø§Ù</b>\n\n"
-            "1ï¸â£ Ø§Ø¶ØºØ· Â«Ø¥ÙØ´Ø§Ø¡ Ø­Ø³Ø§Ø¨Ø§ØªÂ».\n"
-            "2ï¸â£ Ø§ÙØªØ¨ Ø§ÙØ§Ø³ÙØ Ø«Ù Ø§Ø®ØªØ± Ø§ÙØ¹Ø¯Ø¯.\n"
-            "3ï¸â£ Ø§Ø®ØªØ± Ø§ÙØ³ÙØ±ÙØ±Ø ÙÙØ¨Ø¯Ø£ Ø§ÙØ¥ÙØ´Ø§Ø¡ ÙÙØ¸ÙØ± ÙÙ Ø²Ø± Ø§Ø®ØªÙØ§Ø± Ø§ÙØµÙØºØ© ÙØ¥Ø±Ø³Ø§Ù Ø§ÙÙÙÙ.\n\n"
-            "ð <b>ÙÙØ­ØµÙÙ Ø¹ÙÙ ÙÙØ§Ø·:</b> Ø§ÙÙØ¯ÙØ© Ø§ÙÙÙÙÙØ©Ø Ø¯Ø¹ÙØ© Ø§ÙØ£ØµØ¯ÙØ§Ø¡Ø Ø£Ù Ø¥Ø¯Ø®Ø§Ù ÙÙØ¯.\n"
-            "â©ï¸ Ø¥Ø°Ø§ ÙÙ ÙÙÙØ´Ø£ ÙØ§ÙÙ Ø§ÙØ¹Ø¯Ø¯Ø ÙØµÙÙ ÙØ§ ØªÙ Ø¥ÙØ´Ø§Ø¤Ù ÙØªØ±Ø¬Ø¹ ÙÙØ§Ø· Ø§ÙØ¨Ø§ÙÙ Ø¥ÙÙÙ ØªÙÙØ§Ø¦ÙØ§Ù."
+            "❓ <b>طريقة الاستخدام</b>\n\n"
+            "1️⃣ اضغط «إنشاء حسابات».\n"
+            "2️⃣ اكتب الاسم، ثم اختر العدد.\n"
+            "3️⃣ اختر السيرفر، فيبدأ الإنشاء ويظهر لك زر اختيار الصيغة لإرسال الملف.\n\n"
+            "💎 <b>للحصول على نقاط:</b> الهدية اليومية، دعوة الأصدقاء، أو إدخال كود.\n"
+            "↩️ إذا لم يُنشأ كامل العدد، يصلك ما تم إنشاؤه وترجع نقاط الباقي إليك تلقائياً."
         ),
-        "step1_ask_name": "ð·ï¸ <b>Ø§ÙØ®Ø·ÙØ© 1 ÙÙ 3: Ø§ÙØ§Ø³Ù</b>\n\nØ§ÙØªØ¨ Ø§Ø³Ù Ø§ÙØ­Ø³Ø§Ø¨Ø§Øª (ÙØ¯Ø¹Ù Ø§ÙØ¹Ø±Ø¨ÙØ©Ø Ø§ÙØ£Ø³ÙØ§Ø¡ Ø§ÙÙØ²Ø®Ø±ÙØ©Ø Ø§ÙØ­Ø±ÙÙ Ø§ÙØ¥ÙØ¬ÙÙØ²ÙØ© ÙØ§ÙØ£Ø±ÙØ§Ù).\nØ£ÙØ«ÙØ©: <code>Ø¹Ø¨Ø¯Ø§ÙØ±Ø­ÙÙ</code> Ø£Ù <code>ðð´7 ðððð</code>",
-        "bad_name": "â ï¸ Ø§ÙØ§Ø³Ù ØºÙØ± ØµØ§ÙØ­. Ø£Ø±Ø³Ù Ø§Ø³ÙØ§Ù ÙØ§Ø¶Ø­Ø§Ù ÙØ¯Ø¹Ù Ø§ÙØ¹Ø±Ø¨ÙØ© Ø£Ù Ø§ÙØ²Ø®Ø±ÙØ© Ø£Ù Ø§ÙØ­Ø±ÙÙ ÙØ§ÙØ£Ø±ÙØ§ÙØ ÙØ«Ù <code>Ø¹Ø¨Ø¯Ø§ÙØ±Ø­ÙÙ</code> Ø£Ù <code>ðð´7 ðððð</code>.",
-        "step2_ask_count": "â Ø§ÙØ§Ø³Ù: <code>{prefix}</code>\n\nð¢ <b>Ø§ÙØ®Ø·ÙØ© 2 ÙÙ 3: Ø§ÙØ¹Ø¯Ø¯</b>\n\nØ§Ø®ØªØ± ÙÙ Ø§ÙØ£Ø²Ø±Ø§Ø± Ø£Ù Ø§ÙØªØ¨ Ø±ÙÙØ§Ù ÙÙ 1 Ø¥ÙÙ {max}.",
-        "bad_count": "â ï¸ Ø§ÙØªØ¨ Ø±ÙÙØ§Ù ÙÙØ· ÙÙ 1 Ø¥ÙÙ {max}.",
-        "step3_ask_server": "â Ø§ÙØ¹Ø¯Ø¯: <b>{count}</b>\nð° Ø§ÙØªÙÙÙØ©: <b>{cost}</b> ÙÙØ·Ø©\n\nð <b>Ø§ÙØ®Ø·ÙØ© 3 ÙÙ 3: Ø§Ø®ØªØ± Ø§ÙØ³ÙØ±ÙØ±</b>\n<i>ÙØ¨Ø¯Ø£ Ø§ÙØ¥ÙØ´Ø§Ø¡ ÙÙØ± Ø§Ø®ØªÙØ§Ø±Ù.</i>",
-        "shop": "ð <b>Ø´Ø±Ø§Ø¡ Ø³Ø±ÙØ¹</b>\n\nð Ø±ØµÙØ¯Ù: <b>{pts}</b> ÙÙØ·Ø©\nð·ï¸ Ø§ÙØ§Ø³Ù: <code>{prefix}</code>\nð Ø§ÙØ³ÙØ±ÙØ±: <code>{region}</code>\n\nØ§Ø®ØªØ± Ø§ÙØ¹Ø¯Ø¯:",
-        "btn_pack": "{n} Ø­Ø³Ø§Ø¨ ({cost} ÙÙØ·Ø©)",
-        "btn_max": "Ø£ÙØµÙ Ø¹Ø¯Ø¯ ({n})",
-        "bad_range": "â ï¸ Ø§ÙØ¹Ø¯Ø¯ ÙØ¬Ø¨ Ø£Ù ÙÙÙÙ ÙÙ 1 Ø¥ÙÙ {max}.",
-        "no_points": "â <b>Ø±ØµÙØ¯Ù ÙØ§ ÙÙÙÙ</b>\n\nØ§ÙÙØ·ÙÙØ¨: <b>{cost}</b> ÙÙØ·Ø©\nØ±ØµÙØ¯Ù: <b>{pts}</b> ÙÙØ·Ø©",
-        "working": "â³ <b>Ø¬Ø§Ø±Ù Ø¥ÙØ´Ø§Ø¡ {count} Ø­Ø³Ø§Ø¨...</b>\n\nð·ï¸ <code>{prefix}</code> | ð <code>{region}</code>\nØ§ÙØªØ¸Ø± ÙÙÙÙØ§Ù.",
-        "summary": "â <b>Ø§ÙØªÙÙ Ø§ÙØ¥ÙØ´Ø§Ø¡</b>\n\nð¦ ØªÙ Ø¥ÙØ´Ø§Ø¡: <b>{ok}</b> ÙÙ <b>{count}</b>\nð Ø§ÙØ³ÙØ±ÙØ±: <code>{region}</code>\nð·ï¸ Ø§ÙØ§Ø³Ù: <code>{prefix}</code>\nâ©ï¸ Ø§ÙÙÙØ§Ø· Ø§ÙÙØ±ØªØ¬Ø¹Ø©: <b>{refund}</b>\nð Ø±ØµÙØ¯Ù: <b>{pts}</b>",
-        "accounts_title": "ð <b>Ø§ÙØ­Ø³Ø§Ø¨Ø§Øª:</b>",
-        "more_in_file": "<i>Ø§ÙØ¹Ø¯Ø¯ Ø§ÙÙÙÙ {n}Ø ÙØ§ÙØ¨Ø§ÙÙ Ø¯Ø§Ø®Ù Ø§ÙÙÙÙ.</i>",
-        "wallet": "ð <b>Ø±ØµÙØ¯Ù</b>\n\nØ§ÙÙÙØ§Ø·: <b>{pts}</b>\nØªÙÙÙ ÙÙ: <b>{can_buy}</b> Ø­Ø³Ø§Ø¨\nØ±ÙÙÙ (ID): <code>{uid}</code>",
-        "region_menu": "ð <b>Ø§Ø®ØªØ± Ø§ÙØ³ÙØ±ÙØ±:</b>",
-        "region_saved": "â ØªÙ Ø­ÙØ¸ Ø§ÙØ³ÙØ±ÙØ±: <code>{region}</code>",
-        "ask_code": "ðï¸ <b>Ø£Ø±Ø³Ù Ø§ÙÙÙØ¯ Ø§ÙØ¢Ù:</b>",
-        "invite_msg": "ð <b>Ø§Ø¯Ø¹Ù Ø£ØµØ¯ÙØ§Ø¡Ù</b>\n\nØªØ­ØµÙ Ø¹ÙÙ <b>{reward}</b> ÙÙØ§Ø· Ø¹Ù ÙÙ ØµØ¯ÙÙ ÙØ¯Ø®Ù ÙÙ Ø±Ø§Ø¨Ø·Ù ÙÙØ´ØªØ±Ù ÙÙ Ø§ÙÙÙÙØ§Øª Ø§ÙÙØ·ÙÙØ¨Ø©.\n\nð Ø±Ø§Ø¨Ø·Ù:\n<code>{link}</code>",
-        "daily_ok": "âï¸ Ø­ØµÙØª Ø¹ÙÙ <b>{gift}</b> ÙÙØ·Ø©.\nð Ø±ØµÙØ¯Ù Ø§ÙØ¢Ù: <b>{pts}</b>",
-        "daily_wait": "â³ Ø£Ø®Ø°Øª ÙØ¯ÙØ© Ø§ÙÙÙÙ.\nØ§Ø±Ø¬Ø¹ Ø¨Ø¹Ø¯: <b>{rem}</b>",
-        "sub_prompt": "ð¢ <b>Ø§Ø´ØªØ±Ù ÙÙ Ø§ÙÙÙÙØ§Øª Ø§ÙØªØ§ÙÙØ©Ø Ø«Ù Ø§Ø¶ØºØ· Â«ØªØ­ÙÙØªÂ»:</b>",
-        "sub_btn": "ð¢ Ø§Ø´ØªØ±Ø§Ù ÙÙ Ø§ÙÙÙØ§Ø©",
-        "sub_check": "â ØªØ­ÙÙØª ÙÙ Ø§ÙØ§Ø´ØªØ±Ø§Ù",
-        "sub_not_yet": "â ÙÙ ØªØ´ØªØ±Ù ÙÙ ÙÙ Ø§ÙÙÙÙØ§Øª Ø¨Ø¹Ø¯.",
-        "ref_bonus_owner": "ð Ø§ÙØ¶Ù ØµØ¯ÙÙ Ø¹Ø¨Ø± Ø±Ø§Ø¨Ø·ÙØ ÙØ­ØµÙØª Ø¹ÙÙ <b>{pts}</b> ÙÙØ§Ø·.",
+        "step1_ask_name": "🏷️ <b>الخطوة 1 من 3: الاسم</b>\n\nاكتب اسم الحسابات (يدعم العربية، الأسماء المزخرفة، الحروف الإنجليزية والأرقام).\nأمثلة: <code>عبدالرحيم</code> أو <code>𝑅𝐴7 𝑆𝑇𝑂𝑅</code>",
+        "bad_name": "⚠️ الاسم غير صالح. أرسل اسماً واضحاً يدعم العربية أو الزخرفة أو الحروف والأرقام، مثل <code>عبدالرحيم</code> أو <code>𝑅𝐴7 𝑆𝑇𝑂𝑅</code>.",
+        "step2_ask_count": "✅ الاسم: <code>{prefix}</code>\n\n🔢 <b>الخطوة 2 من 3: العدد</b>\n\nاختر من الأزرار أو اكتب رقماً من 1 إلى {max}.",
+        "bad_count": "⚠️ اكتب رقماً فقط من 1 إلى {max}.",
+        "step3_ask_server": "✅ العدد: <b>{count}</b>\n💰 التكلفة: <b>{cost}</b> نقطة\n\n🌍 <b>الخطوة 3 من 3: اختر السيرفر</b>\n<i>يبدأ الإنشاء فور اختيارك.</i>",
+        "shop": "🛒 <b>شراء سريع</b>\n\n💎 رصيدك: <b>{pts}</b> نقطة\n🏷️ الاسم: <code>{prefix}</code>\n🌍 السيرفر: <code>{region}</code>\n\nاختر العدد:",
+        "btn_pack": "{n} حساب ({cost} نقطة)",
+        "btn_max": "أقصى عدد ({n})",
+        "bad_range": "⚠️ العدد يجب أن يكون من 1 إلى {max}.",
+        "no_points": "❌ <b>رصيدك لا يكفي</b>\n\nالمطلوب: <b>{cost}</b> نقطة\nرصيدك: <b>{pts}</b> نقطة",
+        "working": "⏳ <b>جاري إنشاء {count} حساب...</b>\n\n🏷️ <code>{prefix}</code> | 🌍 <code>{region}</code>\nانتظر قليلاً.",
+        "summary": "✅ <b>انتهى الإنشاء</b>\n\n📦 تم إنشاء: <b>{ok}</b> من <b>{count}</b>\n🌍 السيرفر: <code>{region}</code>\n🏷️ الاسم: <code>{prefix}</code>\n↩️ النقاط المرتجعة: <b>{refund}</b>\n💎 رصيدك: <b>{pts}</b>",
+        "accounts_title": "📋 <b>الحسابات:</b>",
+        "more_in_file": "<i>العدد الكلي {n}، والباقي داخل الملف.</i>",
+        "wallet": "💎 <b>رصيدك</b>\n\nالنقاط: <b>{pts}</b>\nتكفي لـ: <b>{can_buy}</b> حساب\nرقمك (ID): <code>{uid}</code>",
+        "region_menu": "🌍 <b>اختر السيرفر:</b>",
+        "region_saved": "✅ تم حفظ السيرفر: <code>{region}</code>",
+        "ask_code": "🎟️ <b>أرسل الكود الآن:</b>",
+        "invite_msg": "🎁 <b>ادعُ أصدقاءك</b>\n\nتحصل على <b>{reward}</b> نقاط عن كل صديق يدخل من رابطك ويشترك في القنوات المطلوبة.\n\n🔗 رابطك:\n<code>{link}</code>",
+        "daily_ok": "☀️ حصلت على <b>{gift}</b> نقطة.\n💎 رصيدك الآن: <b>{pts}</b>",
+        "daily_wait": "⏳ أخذت هدية اليوم.\nارجع بعد: <b>{rem}</b>",
+        "sub_prompt": "📢 <b>اشترك في القنوات التالية، ثم اضغط «تحققت»:</b>",
+        "sub_btn": "📢 اشتراك في القناة",
+        "sub_check": "✅ تحققت من الاشتراك",
+        "sub_not_yet": "❌ لم تشترك في كل القنوات بعد.",
+        "ref_bonus_owner": "🎉 انضم صديق عبر رابطك، وحصلت على <b>{pts}</b> نقاط.",
     },
     "en": {
-        "btn_wheel": "ð¡ Lucky wheel",
-        "btn_top": "ð Leaderboard",
-        "btn_buy": "ð³ Buy points",
-        "btn_lang": "ð Language",
-        "btn_history": "ð My past batches",
-        "wheel_spin": "ð¡ <b>Spinning...</b>\n\n{strip}",
-        "wheel_win": "ð <b>You won {prize} points!</b>\n\nð Balance: <b>{pts}</b>\nâ° Next spin in 24 hours.",
-        "wheel_lose": "ð <b>No prize this time</b>\n\nð Balance: <b>{pts}</b>\nâ° Try again in 24 hours.",
-        "wheel_wait": "â³ You already spun today.\nCome back in: <b>{rem}</b>",
-        "streak_info": "ð¥ Daily streak: <b>{streak}</b>\nð Extra <b>{bonus}</b> points every {every} days.",
-        "top": "ð <b>Top creators</b>\n\n{rows}",
+        "btn_wheel": "🎡 Lucky wheel",
+        "btn_top": "🏆 Leaderboard",
+        "btn_buy": "💳 Buy points",
+        "btn_lang": "🌐 Language",
+        "btn_history": "📂 My past batches",
+        "wheel_spin": "🎡 <b>Spinning...</b>\n\n{strip}",
+        "wheel_win": "🎉 <b>You won {prize} points!</b>\n\n💎 Balance: <b>{pts}</b>\n⏰ Next spin in 24 hours.",
+        "wheel_lose": "😅 <b>No prize this time</b>\n\n💎 Balance: <b>{pts}</b>\n⏰ Try again in 24 hours.",
+        "wheel_wait": "⏳ You already spun today.\nCome back in: <b>{rem}</b>",
+        "streak_info": "🔥 Daily streak: <b>{streak}</b>\n🎁 Extra <b>{bonus}</b> points every {every} days.",
+        "top": "🏆 <b>Top creators</b>\n\n{rows}",
         "top_empty": "No results yet. Be the first!",
-        "banned": "ð« You are banned from using this bot.",
+        "banned": "🚫 You are banned from using this bot.",
         "private_only": "Please use the bot in a private chat.",
-        "choose_lang": "ð <b>Choose your language:</b>",
-        "home": "â¨ <b>{store}</b> â¨\nââââââââââââ\n{rank}\n\nð Balance: <b>{pts}</b> points\nð¦ Enough for: <b>{can_buy}</b> accounts\nð Created: <b>{total}</b> accounts\nð¥ Daily streak: <b>{streak}</b>\nââââââââââââ\nð·ï¸ <code>{prefix}</code>  â¢  ð <code>{region}</code>  â¢  ð° {price} pts/account",
-        "btn_wizard": "â¡ Create accounts",
-        "btn_server": "ð Change server",
-        "btn_shop": "ð Quick buy",
-        "btn_invite": "ð Invite a friend (+{n})",
-        "btn_daily": "âï¸ Daily gift (+{n})",
-        "btn_code": "ðï¸ Enter code",
-        "btn_wallet": "ð My balance",
-        "btn_help": "â How to use",
-        "btn_staff": "ð Admin panel",
-        "btn_back": "ð Home",
-        "btn_keep_name": "â Use name: {prefix}",
+        "choose_lang": "🌐 <b>Choose your language:</b>",
+        "home": "✨ <b>{store}</b> ✨\n━━━━━━━━━━━━\n{rank}\n\n💎 Balance: <b>{pts}</b> points\n📦 Enough for: <b>{can_buy}</b> accounts\n📊 Created: <b>{total}</b> accounts\n🔥 Daily streak: <b>{streak}</b>\n━━━━━━━━━━━━\n🏷️ <code>{prefix}</code>  •  🌍 <code>{region}</code>  •  💰 {price} pts/account",
+        "btn_wizard": "⚡ Create accounts",
+        "btn_server": "🌍 Change server",
+        "btn_shop": "🛒 Quick buy",
+        "btn_invite": "🎁 Invite a friend (+{n})",
+        "btn_daily": "☀️ Daily gift (+{n})",
+        "btn_code": "🎟️ Enter code",
+        "btn_wallet": "💎 My balance",
+        "btn_help": "❓ How to use",
+        "btn_staff": "👑 Admin panel",
+        "btn_back": "🔙 Home",
+        "btn_keep_name": "✅ Use name: {prefix}",
         "help": (
-            "â <b>How to use</b>\n\n"
-            "1ï¸â£ Tap âCreate accountsâ.\n"
-            "2ï¸â£ Type a name, then pick how many.\n"
-            "3ï¸â£ Pick a server. Choose format when done to receive the file.\n\n"
-            "ð <b>Get points:</b> daily gift, inviting friends, or a code.\n"
-            "â©ï¸ Points for unfulfilled accounts are refunded automatically."
+            "❓ <b>How to use</b>\n\n"
+            "1️⃣ Tap “Create accounts”.\n"
+            "2️⃣ Type a name, then pick how many.\n"
+            "3️⃣ Pick a server. Choose format when done to receive the file.\n\n"
+            "💎 <b>Get points:</b> daily gift, inviting friends, or a code.\n"
+            "↩️ Points for unfulfilled accounts are refunded automatically."
         ),
-        "step1_ask_name": "ð·ï¸ <b>Step 1 of 3: Name</b>\n\nType a name (supports Arabic, decorated/stylized names, letters & numbers).\nExamples: <code>Ø¹Ø¨Ø¯Ø§ÙØ±Ø­ÙÙ</code> or <code>ðð´7 ðððð</code>",
-        "bad_name": "â ï¸ Invalid name. Use Arabic, decorated/stylized characters, letters, or numbers, e.g. <code>Ø¹Ø¨Ø¯Ø§ÙØ±Ø­ÙÙ</code> or <code>ðð´7 ðððð</code>.",
-        "step2_ask_count": "â Name: <code>{prefix}</code>\n\nð¢ <b>Step 2 of 3: How many?</b>\n\nTap a button or type a number from 1 to {max}.",
-        "bad_count": "â ï¸ Type a number from 1 to {max}.",
-        "step3_ask_server": "â Count: <b>{count}</b>\nð° Cost: <b>{cost}</b> points\n\nð <b>Step 3 of 3: Pick a server</b>\n<i>Creation starts as soon as you choose.</i>",
-        "shop": "ð <b>Quick buy</b>\n\nð Balance: <b>{pts}</b> points\nð·ï¸ Name: <code>{prefix}</code>\nð Server: <code>{region}</code>\n\nHow many?",
+        "step1_ask_name": "🏷️ <b>Step 1 of 3: Name</b>\n\nType a name (supports Arabic, decorated/stylized names, letters & numbers).\nExamples: <code>عبدالرحيم</code> or <code>𝑅𝐴7 𝑆𝑇𝑂𝑅</code>",
+        "bad_name": "⚠️ Invalid name. Use Arabic, decorated/stylized characters, letters, or numbers, e.g. <code>عبدالرحيم</code> or <code>𝑅𝐴7 𝑆𝑇𝑂𝑅</code>.",
+        "step2_ask_count": "✅ Name: <code>{prefix}</code>\n\n🔢 <b>Step 2 of 3: How many?</b>\n\nTap a button or type a number from 1 to {max}.",
+        "bad_count": "⚠️ Type a number from 1 to {max}.",
+        "step3_ask_server": "✅ Count: <b>{count}</b>\n💰 Cost: <b>{cost}</b> points\n\n🌍 <b>Step 3 of 3: Pick a server</b>\n<i>Creation starts as soon as you choose.</i>",
+        "shop": "🛒 <b>Quick buy</b>\n\n💎 Balance: <b>{pts}</b> points\n🏷️ Name: <code>{prefix}</code>\n🌍 Server: <code>{region}</code>\n\nHow many?",
         "btn_pack": "{n} acc. ({cost} pts)",
         "btn_max": "Max ({n})",
-        "bad_range": "â ï¸ The count must be from 1 to {max}.",
-        "no_points": "â <b>Not enough points</b>\n\nNeeded: <b>{cost}</b>\nBalance: <b>{pts}</b>",
-        "working": "â³ <b>Creating {count} accounts...</b>\n\nð·ï¸ <code>{prefix}</code> | ð <code>{region}</code>\nPlease wait.",
-        "summary": "â <b>Done</b>\n\nð¦ Created: <b>{ok}</b> of <b>{count}</b>\nð Server: <code>{region}</code>\nð·ï¸ Name: <code>{prefix}</code>\nâ©ï¸ Refunded points: <b>{refund}</b>\nð Balance: <b>{pts}</b>",
-        "accounts_title": "ð <b>Accounts:</b>",
+        "bad_range": "⚠️ The count must be from 1 to {max}.",
+        "no_points": "❌ <b>Not enough points</b>\n\nNeeded: <b>{cost}</b>\nBalance: <b>{pts}</b>",
+        "working": "⏳ <b>Creating {count} accounts...</b>\n\n🏷️ <code>{prefix}</code> | 🌍 <code>{region}</code>\nPlease wait.",
+        "summary": "✅ <b>Done</b>\n\n📦 Created: <b>{ok}</b> of <b>{count}</b>\n🌍 Server: <code>{region}</code>\n🏷️ Name: <code>{prefix}</code>\n↩️ Refunded points: <b>{refund}</b>\n💎 Balance: <b>{pts}</b>",
+        "accounts_title": "📋 <b>Accounts:</b>",
         "more_in_file": "<i>{n} in total, the rest are in the file.</i>",
-        "wallet": "ð <b>Your balance</b>\n\nPoints: <b>{pts}</b>\nEnough for: <b>{can_buy}</b> accounts\nYour ID: <code>{uid}</code>",
-        "region_menu": "ð <b>Pick a server:</b>",
-        "region_saved": "â Server saved: <code>{region}</code>",
-        "ask_code": "ðï¸ <b>Send your code now:</b>",
-        "invite_msg": "ð <b>Invite friends</b>\n\nEarn <b>{reward}</b> points for each friend who joins with your link and subscribes to the required channels.\n\nð Your link:\n<code>{link}</code>",
-        "daily_ok": "âï¸ You got <b>{gift}</b> points.\nð Balance: <b>{pts}</b>",
-        "daily_wait": "â³ You already took today's gift.\nCome back in: <b>{rem}</b>",
-        "sub_prompt": "ð¢ <b>Join these channels, then tap âCheckâ:</b>",
-        "sub_btn": "ð¢ Join channel",
-        "sub_check": "â Check subscription",
-        "sub_not_yet": "â You haven't joined all channels yet.",
-        "ref_bonus_owner": "ð A friend joined with your link. You earned <b>{pts}</b> points.",
+        "wallet": "💎 <b>Your balance</b>\n\nPoints: <b>{pts}</b>\nEnough for: <b>{can_buy}</b> accounts\nYour ID: <code>{uid}</code>",
+        "region_menu": "🌍 <b>Pick a server:</b>",
+        "region_saved": "✅ Server saved: <code>{region}</code>",
+        "ask_code": "🎟️ <b>Send your code now:</b>",
+        "invite_msg": "🎁 <b>Invite friends</b>\n\nEarn <b>{reward}</b> points for each friend who joins with your link and subscribes to the required channels.\n\n🔗 Your link:\n<code>{link}</code>",
+        "daily_ok": "☀️ You got <b>{gift}</b> points.\n💎 Balance: <b>{pts}</b>",
+        "daily_wait": "⏳ You already took today's gift.\nCome back in: <b>{rem}</b>",
+        "sub_prompt": "📢 <b>Join these channels, then tap “Check”:</b>",
+        "sub_btn": "📢 Join channel",
+        "sub_check": "✅ Check subscription",
+        "sub_not_yet": "❌ You haven't joined all channels yet.",
+        "ref_bonus_owner": "🎉 A friend joined with your link. You earned <b>{pts}</b> points.",
     },
     "fr": {
-        "btn_wheel": "ð¡ Roue de la chance",
-        "btn_top": "ð Classement",
-        "btn_buy": "ð³ Acheter des points",
-        "btn_lang": "ð Langue",
-        "btn_history": "ð Mes lots prÃ©cÃ©dents",
-        "wheel_spin": "ð¡ <b>La roue tourne...</b>\n\n{strip}",
-        "wheel_win": "ð <b>Vous gagnez {prize} points !</b>\n\nð Solde : <b>{pts}</b>\nâ° Prochain tour dans 24 h.",
-        "wheel_lose": "ð <b>Pas de gain cette fois</b>\n\nð Solde : <b>{pts}</b>\nâ° RÃ©essayez dans 24 h.",
-        "wheel_wait": "â³ Tour du jour dÃ©jÃ  utilisÃ©.\nRevenez dans : <b>{rem}</b>",
-        "streak_info": "ð¥ Jours d'affilÃ©e : <b>{streak}</b>\nð <b>{bonus}</b> points en plus tous les {every} jours.",
-        "top": "ð <b>Meilleurs crÃ©ateurs</b>\n\n{rows}",
-        "top_empty": "Aucun rÃ©sultat. Soyez le premier !",
-        "banned": "ð« Vous Ãªtes banni de ce bot.",
-        "private_only": "Utilisez le bot en conversation privÃ©e.",
-        "choose_lang": "ð <b>Choisissez votre langue :</b>",
-        "home": "â¨ <b>{store}</b> â¨\nââââââââââââ\n{rank}\n\nð Solde : <b>{pts}</b> points\nð¦ Suffisant pour : <b>{can_buy}</b> comptes\nð CrÃ©Ã©s : <b>{total}</b> comptes\nð¥ Jours d'affilÃ©e : <b>{streak}</b>\nââââââââââââ\nð·ï¸ <code>{prefix}</code>  â¢  ð <code>{region}</code>  â¢  ð° {price} pts/compte",
-        "btn_wizard": "â¡ CrÃ©er des comptes",
-        "btn_server": "ð Changer de serveur",
-        "btn_shop": "ð Achat rapide",
-        "btn_invite": "ð Inviter un ami (+{n})",
-        "btn_daily": "âï¸ Cadeau du jour (+{n})",
-        "btn_code": "ðï¸ Entrer un code",
-        "btn_wallet": "ð Mon solde",
-        "btn_help": "â Mode d'emploi",
-        "btn_staff": "ð Administration",
-        "btn_back": "ð Accueil",
-        "btn_keep_name": "â Garder le nom : {prefix}",
+        "btn_wheel": "🎡 Roue de la chance",
+        "btn_top": "🏆 Classement",
+        "btn_buy": "💳 Acheter des points",
+        "btn_lang": "🌐 Langue",
+        "btn_history": "📂 Mes lots précédents",
+        "wheel_spin": "🎡 <b>La roue tourne...</b>\n\n{strip}",
+        "wheel_win": "🎉 <b>Vous gagnez {prize} points !</b>\n\n💎 Solde : <b>{pts}</b>\n⏰ Prochain tour dans 24 h.",
+        "wheel_lose": "😅 <b>Pas de gain cette fois</b>\n\n💎 Solde : <b>{pts}</b>\n⏰ Réessayez dans 24 h.",
+        "wheel_wait": "⏳ Tour du jour déjà utilisé.\nRevenez dans : <b>{rem}</b>",
+        "streak_info": "🔥 Jours d'affilée : <b>{streak}</b>\n🎁 <b>{bonus}</b> points en plus tous les {every} jours.",
+        "top": "🏆 <b>Meilleurs créateurs</b>\n\n{rows}",
+        "top_empty": "Aucun résultat. Soyez le premier !",
+        "banned": "🚫 Vous êtes banni de ce bot.",
+        "private_only": "Utilisez le bot en conversation privée.",
+        "choose_lang": "🌐 <b>Choisissez votre langue :</b>",
+        "home": "✨ <b>{store}</b> ✨\n━━━━━━━━━━━━\n{rank}\n\n💎 Solde : <b>{pts}</b> points\n📦 Suffisant pour : <b>{can_buy}</b> comptes\n📊 Créés : <b>{total}</b> comptes\n🔥 Jours d'affilée : <b>{streak}</b>\n━━━━━━━━━━━━\n🏷️ <code>{prefix}</code>  •  🌍 <code>{region}</code>  •  💰 {price} pts/compte",
+        "btn_wizard": "⚡ Créer des comptes",
+        "btn_server": "🌍 Changer de serveur",
+        "btn_shop": "🛒 Achat rapide",
+        "btn_invite": "🎁 Inviter un ami (+{n})",
+        "btn_daily": "☀️ Cadeau du jour (+{n})",
+        "btn_code": "🎟️ Entrer un code",
+        "btn_wallet": "💎 Mon solde",
+        "btn_help": "❓ Mode d'emploi",
+        "btn_staff": "👑 Administration",
+        "btn_back": "🔙 Accueil",
+        "btn_keep_name": "✅ Garder le nom : {prefix}",
         "help": (
-            "â <b>Mode d'emploi</b>\n\n"
-            "1ï¸â£ Touchez Â« CrÃ©er des comptes Â».\n"
-            "2ï¸â£ Tapez un nom, puis choisissez le nombre.\n"
-            "3ï¸â£ Choisissez le serveur et le format pour recevoir le fichier.\n\n"
-            "ð <b>Gagner des points :</b> cadeau du jour, parrainage ou code.\n"
-            "â©ï¸ Les points des comptes non crÃ©Ã©s sont remboursÃ©s automatiquement."
+            "❓ <b>Mode d'emploi</b>\n\n"
+            "1️⃣ Touchez « Créer des comptes ».\n"
+            "2️⃣ Tapez un nom, puis choisissez le nombre.\n"
+            "3️⃣ Choisissez le serveur et le format pour recevoir le fichier.\n\n"
+            "💎 <b>Gagner des points :</b> cadeau du jour, parrainage ou code.\n"
+            "↩️ Les points des comptes non créés sont remboursés automatiquement."
         ),
-        "step1_ask_name": "ð·ï¸ <b>Ãtape 1 sur 3 : le nom</b>\n\nTapez un nom (accepte l'arabe, les noms dÃ©corÃ©s/stylisÃ©s, lettres et chiffres).\nExemples : <code>Ø¹Ø¨Ø¯Ø§ÙØ±Ø­ÙÙ</code> ou <code>ðð´7 ðððð</code>",
-        "bad_name": "â ï¸ Nom non valide. Utilisez l'arabe, des caractÃ¨res dÃ©corÃ©s/stylisÃ©s, des lettres ou des chiffres.",
-        "step2_ask_count": "â Nom : <code>{prefix}</code>\n\nð¢ <b>Ãtape 2 sur 3 : le nombre</b>\n\nTouchez un bouton ou tapez un nombre de 1 Ã  {max}.",
-        "bad_count": "â ï¸ Tapez un nombre de 1 Ã  {max}.",
-        "step3_ask_server": "â Nombre : <b>{count}</b>\nð° CoÃ»t : <b>{cost}</b> points\n\nð <b>Ãtape 3 sur 3 : le serveur</b>\n<i>La crÃ©ation dÃ©marre dÃ¨s votre choix.</i>",
-        "shop": "ð <b>Achat rapide</b>\n\nð Solde : <b>{pts}</b> points\nð·ï¸ Nom : <code>{prefix}</code>\nð Serveur : <code>{region}</code>\n\nCombien ?",
+        "step1_ask_name": "🏷️ <b>Étape 1 sur 3 : le nom</b>\n\nTapez un nom (accepte l'arabe, les noms décorés/stylisés, lettres et chiffres).\nExemples : <code>عبدالرحيم</code> ou <code>𝑅𝐴7 𝑆𝑇𝑂𝑅</code>",
+        "bad_name": "⚠️ Nom non valide. Utilisez l'arabe, des caractères décorés/stylisés, des lettres ou des chiffres.",
+        "step2_ask_count": "✅ Nom : <code>{prefix}</code>\n\n🔢 <b>Étape 2 sur 3 : le nombre</b>\n\nTouchez un bouton ou tapez un nombre de 1 à {max}.",
+        "bad_count": "⚠️ Tapez un nombre de 1 à {max}.",
+        "step3_ask_server": "✅ Nombre : <b>{count}</b>\n💰 Coût : <b>{cost}</b> points\n\n🌍 <b>Étape 3 sur 3 : le serveur</b>\n<i>La création démarre dès votre choix.</i>",
+        "shop": "🛒 <b>Achat rapide</b>\n\n💎 Solde : <b>{pts}</b> points\n🏷️ Nom : <code>{prefix}</code>\n🌍 Serveur : <code>{region}</code>\n\nCombien ?",
         "btn_pack": "{n} cpt ({cost} pts)",
         "btn_max": "Maximum ({n})",
-        "bad_range": "â ï¸ Le nombre doit Ãªtre entre 1 et {max}.",
-        "no_points": "â <b>Solde insuffisant</b>\n\nNÃ©cessaire : <b>{cost}</b>\nSolde : <b>{pts}</b>",
-        "working": "â³ <b>CrÃ©ation de {count} comptes...</b>\n\nð·ï¸ <code>{prefix}</code> | ð <code>{region}</code>\nVeuillez patienter.",
-        "summary": "â <b>TerminÃ©</b>\n\nð¦ CrÃ©Ã©s : <b>{ok}</b> sur <b>{count}</b>\nð Serveur : <code>{region}</code>\nð·ï¸ Nom : <code>{prefix}</code>\nâ©ï¸ Points remboursÃ©s : <b>{refund}</b>\nð Solde : <b>{pts}</b>",
-        "accounts_title": "ð <b>Comptes :</b>",
+        "bad_range": "⚠️ Le nombre doit être entre 1 et {max}.",
+        "no_points": "❌ <b>Solde insuffisant</b>\n\nNécessaire : <b>{cost}</b>\nSolde : <b>{pts}</b>",
+        "working": "⏳ <b>Création de {count} comptes...</b>\n\n🏷️ <code>{prefix}</code> | 🌍 <code>{region}</code>\nVeuillez patienter.",
+        "summary": "✅ <b>Terminé</b>\n\n📦 Créés : <b>{ok}</b> sur <b>{count}</b>\n🌍 Serveur : <code>{region}</code>\n🏷️ Nom : <code>{prefix}</code>\n↩️ Points remboursés : <b>{refund}</b>\n💎 Solde : <b>{pts}</b>",
+        "accounts_title": "📋 <b>Comptes :</b>",
         "more_in_file": "<i>{n} au total, la suite est dans le fichier.</i>",
-        "wallet": "ð <b>Votre solde</b>\n\nPoints : <b>{pts}</b>\nSuffisant pour : <b>{can_buy}</b> comptes\nVotre ID : <code>{uid}</code>",
-        "region_menu": "ð <b>Choisissez un serveur :</b>",
-        "region_saved": "â Serveur enregistrÃ© : <code>{region}</code>",
-        "ask_code": "ðï¸ <b>Envoyez votre code :</b>",
-        "invite_msg": "ð <b>Invitez vos amis</b>\n\nGagnez <b>{reward}</b> points pour chaque ami qui rejoint via votre lien et s'abonne aux canaux requis.\n\nð Votre lien :\n<code>{link}</code>",
-        "daily_ok": "âï¸ Vous avez reÃ§u <b>{gift}</b> points.\nð Solde : <b>{pts}</b>",
-        "daily_wait": "â³ Cadeau dÃ©jÃ  pris.\nRevenez dans : <b>{rem}</b>",
-        "sub_prompt": "ð¢ <b>Rejoignez ces canaux, puis touchez Â« VÃ©rifier Â» :</b>",
-        "sub_btn": "ð¢ Rejoindre le canal",
-        "sub_check": "â VÃ©rifier l'abonnement",
-        "sub_not_yet": "â Vous n'avez pas encore rejoint tous les canaux.",
-        "ref_bonus_owner": "ð Un ami a rejoint via votre lien. Vous gagnez <b>{pts}</b> points.",
+        "wallet": "💎 <b>Votre solde</b>\n\nPoints : <b>{pts}</b>\nSuffisant pour : <b>{can_buy}</b> comptes\nVotre ID : <code>{uid}</code>",
+        "region_menu": "🌍 <b>Choisissez un serveur :</b>",
+        "region_saved": "✅ Serveur enregistré : <code>{region}</code>",
+        "ask_code": "🎟️ <b>Envoyez votre code :</b>",
+        "invite_msg": "🎁 <b>Invitez vos amis</b>\n\nGagnez <b>{reward}</b> points pour chaque ami qui rejoint via votre lien et s'abonne aux canaux requis.\n\n🔗 Votre lien :\n<code>{link}</code>",
+        "daily_ok": "☀️ Vous avez reçu <b>{gift}</b> points.\n💎 Solde : <b>{pts}</b>",
+        "daily_wait": "⏳ Cadeau déjà pris.\nRevenez dans : <b>{rem}</b>",
+        "sub_prompt": "📢 <b>Rejoignez ces canaux, puis touchez « Vérifier » :</b>",
+        "sub_btn": "📢 Rejoindre le canal",
+        "sub_check": "✅ Vérifier l'abonnement",
+        "sub_not_yet": "❌ Vous n'avez pas encore rejoint tous les canaux.",
+        "ref_bonus_owner": "🎉 Un ami a rejoint via votre lien. Vous gagnez <b>{pts}</b> points.",
     },
 }
 
@@ -354,12 +354,12 @@ def redeem_message(lang: str, ok: bool, msg: str) -> str:
     if ok:
         found = re.search(r"\+(\d+)", msg)
         n = found.group(1) if found else ""
-        return f"+{n} points added!" if lang == "en" else f"+{n} points ajoutÃ©s !"
+        return f"+{n} points added!" if lang == "en" else f"+{n} points ajoutés !"
     known = {
-        "ÙØ±Ø¬Ù Ø¥Ø±Ø³Ø§Ù ÙÙØ¯ ØµØ§ÙØ­.": ("Please send a valid code.", "Envoyez un code valide."),
-        "Ø§ÙÙÙØ¯ ØºÙØ± ØµØ­ÙØ­ Ø£Ù ØºÙØ± ÙÙØ¹Ù.": ("Wrong or inactive code.", "Code incorrect ou inactif."),
-        "ØªÙ Ø§Ø³ØªÙÙØ§Ù ÙØ°Ø§ Ø§ÙÙÙØ¯ Ø¨Ø§ÙÙØ§ÙÙ.": ("This code is used up.", "Ce code est Ã©puisÃ©."),
-        "ÙÙØ¯ Ø§Ø³ØªØ®Ø¯ÙØª ÙØ°Ø§ Ø§ÙÙÙØ¯ ÙÙ ÙØ¨Ù.": ("You already used this code.", "Vous avez dÃ©jÃ  utilisÃ© ce code."),
+        "يرجى إرسال كود صالح.": ("Please send a valid code.", "Envoyez un code valide."),
+        "الكود غير صحيح أو غير مفعل.": ("Wrong or inactive code.", "Code incorrect ou inactif."),
+        "تم استهلاك هذا الكود بالكامل.": ("This code is used up.", "Ce code est épuisé."),
+        "لقد استخدمت هذا الكود من قبل.": ("You already used this code.", "Vous avez déjà utilisé ce code."),
     }
     pair = known.get(msg)
     return pair[0 if lang == "en" else 1] if pair else msg
@@ -368,9 +368,9 @@ def redeem_message(lang: str, ok: bool, msg: str) -> str:
 def language_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            colored_btn("ð¸ð¦ Ø§ÙØ¹Ø±Ø¨ÙØ©", callback_data="setlang_ar"),
-            colored_btn("ð¬ð§ English", callback_data="setlang_en"),
-            colored_btn("ð«ð· FranÃ§ais", callback_data="setlang_fr"),
+            colored_btn("🇸🇦 العربية", callback_data="setlang_ar"),
+            colored_btn("🇬🇧 English", callback_data="setlang_en"),
+            colored_btn("🇫🇷 Français", callback_data="setlang_fr"),
         ]
     ])
 
@@ -473,26 +473,26 @@ def region_keyboard(user_id: int) -> InlineKeyboardMarkup:
 def owner_keyboard(user_id: int) -> InlineKeyboardMarkup:
     rows = [
         [
-            colored_btn("ðï¸ Ø¥ÙØ´Ø§Ø¡ ÙÙØ¯", callback_data="owner_make_code"),
-            colored_btn("â Ø´Ø­Ù ÙÙØ§Ø·", callback_data="owner_add_pts"),
+            colored_btn("🎟️ إنشاء كود", callback_data="owner_make_code"),
+            colored_btn("➕ شحن نقاط", callback_data="owner_add_pts"),
         ],
         [
-            colored_btn("ð¢ Ø¥Ø¶Ø§ÙØ© ÙÙØ§Ø©", callback_data="owner_add_ch"),
-            colored_btn("ðï¸ Ø­Ø°Ù ÙÙØ§Ø©", callback_data="owner_del_ch"),
+            colored_btn("📢 إضافة قناة", callback_data="owner_add_ch"),
+            colored_btn("🗑️ حذف قناة", callback_data="owner_del_ch"),
         ],
         [
-            colored_btn("ð« Ø­Ø¸Ø± ÙØ³ØªØ®Ø¯Ù", callback_data="owner_ban_user"),
-            colored_btn("â ÙÙ Ø§ÙØ­Ø¸Ø±", callback_data="owner_unban_user"),
+            colored_btn("🚫 حظر مستخدم", callback_data="owner_ban_user"),
+            colored_btn("✅ فك الحظر", callback_data="owner_unban_user"),
         ],
     ]
     if is_owner(user_id):
         rows.append([
-            colored_btn("ð® Ø¥Ø¶Ø§ÙØ© ÙØ´Ø±Ù", callback_data="owner_add_admin"),
-            colored_btn("â Ø¥Ø²Ø§ÙØ© ÙØ´Ø±Ù", callback_data="owner_del_admin"),
+            colored_btn("👮 إضافة مشرف", callback_data="owner_add_admin"),
+            colored_btn("➖ إزالة مشرف", callback_data="owner_del_admin"),
         ])
     rows.append([
-        colored_btn("ð Ø§ÙØ¥Ø­ØµØ§Ø¦ÙØ§Øª", callback_data="owner_stats"),
-        colored_btn("ð Ø§ÙØ±Ø¦ÙØ³ÙØ©", callback_data="home"),
+        colored_btn("📊 الإحصائيات", callback_data="owner_stats"),
+        colored_btn("🔙 الرئيسية", callback_data="home"),
     ])
     return InlineKeyboardMarkup(rows)
 
@@ -595,7 +595,7 @@ async def enforce_access_and_referral(update: Update, context: ContextTypes.DEFA
                 btn_rows.append([colored_btn(f"{ch}", callback_data="check_subs")])
         btn_rows.append([colored_btn(tr(lang, "sub_check"), callback_data="check_subs")])
         kb = InlineKeyboardMarkup(btn_rows)
-        msg = tr(lang, "sub_prompt") + "\n" + "\n".join(f"â¢ <code>{c}</code>" for c in missing)
+        msg = tr(lang, "sub_prompt") + "\n" + "\n".join(f"• <code>{c}</code>" for c in missing)
         if update.callback_query:
             await safe_edit_html(update.callback_query, msg, reply_markup=kb)
         elif update.message:
@@ -682,7 +682,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def setup_commands(app):
     try:
         await app.bot.set_my_commands(
-            [BotCommand("start", "Ø§ÙØ±Ø¦ÙØ³ÙØ©"), BotCommand("help", "Ø·Ø±ÙÙØ© Ø§ÙØ§Ø³ØªØ®Ø¯Ø§Ù")],
+            [BotCommand("start", "الرئيسية"), BotCommand("help", "طريقة الاستخدام")],
             scope=BotCommandScopeAllPrivateChats(),
         )
     except TelegramError:
@@ -751,14 +751,14 @@ def _format_accounts_content(accounts: list[dict], mode: str) -> str:
 
 def _format_keyboard(token_key: str, lang: str) -> InlineKeyboardMarkup:
     if lang == "en":
-        b1 = "ð id:pass only"
-        b2 = "ð Full details"
+        b1 = "🔑 id:pass only"
+        b2 = "📄 Full details"
     elif lang == "fr":
-        b1 = "ð id:pass uniquement"
-        b2 = "ð DÃ©tails complets"
+        b1 = "🔑 id:pass uniquement"
+        b2 = "📄 Détails complets"
     else:
-        b1 = "ð id:pass ÙÙØ·"
-        b2 = "ð ÙÙ Ø´ÙØ¡ ÙØ¹Ø§Ù (Ø§ÙØ§Ø³Ù + UID + Ø§ÙØ¨Ø§Ø³ÙØ±Ø¯ + Ø§ÙØ³ÙØ±ÙØ±)"
+        b1 = "🔑 id:pass فقط"
+        b2 = "📄 كل شيء معاً (الاسم + UID + الباسورد + السيرفر)"
     return InlineKeyboardMarkup([
         [colored_btn(b1, callback_data=f"fmt_idpass_{token_key}", style="success")],
         [colored_btn(b2, callback_data=f"fmt_full_{token_key}", style="primary")],
@@ -768,7 +768,7 @@ def _format_keyboard(token_key: str, lang: str) -> InlineKeyboardMarkup:
 async def _send_accounts_file_for_item(context: ContextTypes.DEFAULT_TYPE, query, uid: int, lang: str, item: dict, is_idpass: bool):
     accs = item.get("accounts") or []
     if not accs:
-        await safe_edit_html(query, "â ï¸ ÙØ§ ØªÙØ¬Ø¯ Ø­Ø³Ø§Ø¨Ø§Øª Ø¬Ø§ÙØ²Ø© ÙÙØ¥Ø±Ø³Ø§Ù.", reply_markup=main_keyboard(uid))
+        await safe_edit_html(query, "⚠️ لا توجد حسابات جاهزة للإرسال.", reply_markup=main_keyboard(uid))
         return
     pfx = item.get("prefix") or "RA7"
     reg_val = item.get("region") or "ME"
@@ -784,18 +784,18 @@ async def _send_accounts_file_for_item(context: ContextTypes.DEFAULT_TYPE, query
     preview_text = tr(lang, "accounts_title") + "\n\n<code>" + "\n".join(html.escape(x) for x in preview_lines) + "</code>"
     if len(lines) > 15:
         preview_text += "\n\n" + tr(lang, "more_in_file", n=len(lines))
-    await safe_edit_html(query, f"â ØªÙ Ø¥Ø±Ø³Ø§Ù <b>{len(accs)}</b> Ø­Ø³Ø§Ø¨ Ø¨ÙØ¬Ø§Ø­.", reply_markup=main_keyboard(uid))
+    await safe_edit_html(query, f"✅ تم إرسال <b>{len(accs)}</b> حساب بنجاح.", reply_markup=main_keyboard(uid))
     bio.seek(0)
     try:
         await context.bot.send_document(
             chat_id=uid,
             document=bio,
-            caption=preview_text if len(preview_text) <= 1024 else f"ð {len(accs)}",
+            caption=preview_text if len(preview_text) <= 1024 else f"📋 {len(accs)}",
             parse_mode="HTML",
         )
     except BadRequest:
         bio.seek(0)
-        await context.bot.send_document(chat_id=uid, document=bio, caption=f"ð {len(accs)}")
+        await context.bot.send_document(chat_id=uid, document=bio, caption=f"📋 {len(accs)}")
 
 
 async def execute_order(
@@ -861,7 +861,7 @@ async def execute_order(
                 last_ui_ts = now_ts
                 await safe_edit_html(
                     status_msg,
-                    f"{tr(lang, 'working', count=count, prefix=prefix, region=region)}\nâ±ï¸ <code>{int(now_ts - start_ts)}s</code>",
+                    f"{tr(lang, 'working', count=count, prefix=prefix, region=region)}\n⏱️ <code>{int(now_ts - start_ts)}s</code>",
                 )
 
     generated = holder.get("res") or []
@@ -900,21 +900,21 @@ async def execute_order(
 
         if lang == "en":
             ask_fmt = (
-                f"ð¦ Batch #{ord_num} ready: <b>{success_count}</b> / <b>{count}</b> accounts"
+                f"📦 Batch #{ord_num} ready: <b>{success_count}</b> / <b>{count}</b> accounts"
                 + (f" (refunded <b>{refund_amount}</b> pts for {failed_count} unfulfilled).\n" if failed_count > 0 else ".\n")
                 + "How would you like to receive them?"
             )
         elif lang == "fr":
             ask_fmt = (
-                f"ð¦ Lot #{ord_num} prÃªt : <b>{success_count}</b> / <b>{count}</b> comptes"
-                + (f" (<b>{refund_amount}</b> pts remboursÃ©s pour {failed_count} non crÃ©Ã©s).\n" if failed_count > 0 else ".\n")
+                f"📦 Lot #{ord_num} prêt : <b>{success_count}</b> / <b>{count}</b> comptes"
+                + (f" (<b>{refund_amount}</b> pts remboursés pour {failed_count} non créés).\n" if failed_count > 0 else ".\n")
                 + "Comment souhaitez-vous les recevoir ?"
             )
         else:
             ask_fmt = (
-                f"ð¦ Ø§ÙØ¹ÙÙÙØ© #{ord_num} Ø¬Ø§ÙØ²Ø©: <b>{success_count}</b> ÙÙ Ø£ØµÙ <b>{count}</b> Ø­Ø³Ø§Ø¨"
-                + (f" (ØªÙ Ø¥Ø±Ø¬Ø§Ø¹ <b>{refund_amount}</b> ÙÙØ·Ø© Ø¹Ù {failed_count} Ø­Ø³Ø§Ø¨ ØºÙØ± ÙÙÙÙØ¯).\n" if failed_count > 0 else ".\n")
-                + "Ø§Ø®ØªØ± ÙÙÙ ØªØ±ÙØ¯ Ø§Ø³ØªÙØ§Ù Ø§ÙØ­Ø³Ø§Ø¨Ø§Øª:"
+                f"📦 العملية #{ord_num} جاهزة: <b>{success_count}</b> من أصل <b>{count}</b> حساب"
+                + (f" (تم إرجاع <b>{refund_amount}</b> نقطة عن {failed_count} حساب غير مولّد).\n" if failed_count > 0 else ".\n")
+                + "اختر كيف تريد استلام الحسابات:"
             )
 
         await context.bot.send_message(
@@ -995,10 +995,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "my_orders":
         orders = get_user_orders(uid)
         if not orders:
-            txt = "ð ÙØ§ ØªÙØ¬Ø¯ Ø¹ÙÙÙØ§Øª Ø³Ø§Ø¨ÙØ© ÙÙ Ø¨Ø¹Ø¯." if lang == "ar" else ("ð No previous batches found." if lang == "en" else "ð Aucun lot prÃ©cÃ©dent.")
+            txt = "📂 لا توجد عمليات سابقة لك بعد." if lang == "ar" else ("📂 No previous batches found." if lang == "en" else "📂 Aucun lot précédent.")
             await safe_edit_html(query, txt, reply_markup=back_keyboard(lang))
             return
-        header = "ð <b>Ø¹ÙÙÙØ§ØªÙ Ø§ÙØ³Ø§Ø¨ÙØ© â Ø§Ø®ØªØ± Ø±ÙÙ Ø§ÙØ¹ÙÙÙØ©:</b>" if lang == "ar" else "ð <b>Your previous batches â choose one:</b>"
+        header = "📂 <b>عملياتك السابقة — اختر رقم العملية:</b>" if lang == "ar" else "📂 <b>Your previous batches — choose one:</b>"
         await safe_edit_html(query, header, reply_markup=orders_list_keyboard(uid, lang))
         return
 
@@ -1010,7 +1010,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         orders = get_user_orders(uid)
         chosen_ord = next((o for o in orders if int(o.get("order_num", 0)) == ord_num), None)
         if not chosen_ord:
-            await safe_edit_html(query, "â ï¸ Ø§ÙØ¹ÙÙÙØ© ØºÙØ± ÙÙØ¬ÙØ¯Ø©.", reply_markup=back_keyboard(lang))
+            await safe_edit_html(query, "⚠️ العملية غير موجودة.", reply_markup=back_keyboard(lang))
             return
         pending_map = context.bot_data.setdefault("pending_deliveries", {})
         hist_key = f"hist_{uid}_{ord_num}_{int(time.time() * 1000)}"
@@ -1025,11 +1025,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         req_cnt = chosen_ord.get("requested", created_cnt)
         ref_cnt = chosen_ord.get("refund", 0)
         info_txt = (
-            f"ð¦ <b>Ø§ÙØ¹ÙÙÙØ© #{ord_num}</b>\n"
-            f"â¢ Ø§ÙÙÙØ´Ø£: <b>{created_cnt}</b> ÙÙ <b>{req_cnt}</b>\n"
-            f"â¢ Ø§ÙØ³ÙØ±ÙØ±: <code>{chosen_ord.get('region', '')}</code> | Ø§ÙØ§Ø³Ù: <code>{chosen_ord.get('prefix', '')}</code>\n"
-            f"â¢ Ø§ÙÙÙØ§Ø· Ø§ÙÙØ±ØªØ¬Ø¹Ø©: <b>{ref_cnt}</b>\n\n"
-            "Ø§Ø®ØªØ± ØµÙØºØ© Ø§ÙÙÙÙ:"
+            f"📦 <b>العملية #{ord_num}</b>\n"
+            f"• المنشأ: <b>{created_cnt}</b> من <b>{req_cnt}</b>\n"
+            f"• السيرفر: <code>{chosen_ord.get('region', '')}</code> | الاسم: <code>{chosen_ord.get('prefix', '')}</code>\n"
+            f"• النقاط المرتجعة: <b>{ref_cnt}</b>\n\n"
+            "اختر صيغة الملف:"
         )
         await safe_edit_html(query, info_txt, reply_markup=_format_keyboard(hist_key, lang))
         return
@@ -1040,7 +1040,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         pending_map = context.bot_data.setdefault("pending_deliveries", {})
         item = pending_map.get(d_key) or pending_map.get(f"last_{uid}")
         if not item or int(item.get("user_id", 0)) != uid:
-            await safe_edit_html(query, "â ï¸ Ø§ÙØªÙØª ØµÙØ§Ø­ÙØ© ÙØ°Ø§ Ø§ÙØ§Ø®ØªÙØ§Ø± Ø£Ù ØªÙ Ø¥Ø±Ø³Ø§ÙÙ ÙØ³Ø¨ÙØ§Ù.", reply_markup=main_keyboard(uid))
+            await safe_edit_html(query, "⚠️ انتهت صلاحية هذا الاختيار أو تم إرساله مسبقاً.", reply_markup=main_keyboard(uid))
             return
         await _send_accounts_file_for_item(context, query, uid, lang, item, is_idpass)
         return
@@ -1152,21 +1152,21 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not ok:
             await safe_edit_html(query, tr(lang, "wheel_wait", rem=result), reply_markup=back_keyboard(lang))
             return
-        faces = ["0ï¸â£", "1ï¸â£", "2ï¸â£", "3ï¸â£", "5ï¸â£", "ð"]
+        faces = ["0️⃣", "1️⃣", "2️⃣", "3️⃣", "5️⃣", "🔟"]
         for step in range(4):
             strip = "  ".join(faces[(step + i) % len(faces)] for i in range(3))
-            await safe_edit_html(query, tr(lang, "wheel_spin", strip=f"â¶ï¸  {strip}  âï¸"))
+            await safe_edit_html(query, tr(lang, "wheel_spin", strip=f"▶️  {strip}  ◀️"))
             await asyncio.sleep(0.6)
         key = "wheel_win" if result else "wheel_lose"
         await safe_edit_html(query, tr(lang, key, prize=result, pts=pts), reply_markup=back_keyboard(lang))
         return
 
     if data == "top":
-        medals = ["ð¥", "ð¥", "ð¥"]
+        medals = ["🥇", "🥈", "🥉"]
         rows = []
         for i, (name, total) in enumerate(db.top_creators()):
             short = (name or "User")[:3] + "***"
-            rows.append(f"{medals[i] if i < 3 else f'{i + 1}.'} {html.escape(short)} â <b>{total}</b>")
+            rows.append(f"{medals[i] if i < 3 else f'{i + 1}.'} {html.escape(short)} — <b>{total}</b>")
         text = tr(lang, "top", rows="\n".join(rows) or tr(lang, "top_empty"))
         await safe_edit_html(query, text, reply_markup=back_keyboard(lang))
         return
@@ -1233,7 +1233,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not is_staff(uid):
             return
         context.user_data.pop("awaiting", None)
-        await safe_edit_html(query, "ð <b>ÙÙØ­Ø© Ø§ÙØ¥Ø¯Ø§Ø±Ø©</b>\n\nØ§Ø®ØªØ± Ø§ÙØ¹ÙÙÙØ©:", reply_markup=owner_keyboard(uid))
+        await safe_edit_html(query, "👑 <b>لوحة الإدارة</b>\n\nاختر العملية:", reply_markup=owner_keyboard(uid))
         return
 
     if data == "owner_make_code":
@@ -1242,8 +1242,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_make_code"
         await safe_edit_html(
             query,
-            "ðï¸ <b>Ø¥ÙØ´Ø§Ø¡ ÙÙØ¯</b>\n\nØ£Ø±Ø³Ù: Ø¹Ø¯Ø¯ Ø§ÙÙÙØ§Ø· Ø«Ù Ø¹Ø¯Ø¯ Ø§ÙØ£Ø´Ø®Ø§Øµ\nÙØ«Ø§Ù: <code>20 5</code>\n(ÙÙÙÙÙ Ø¥Ø¶Ø§ÙØ© Ø§Ø³Ù ÙÙÙÙØ¯: <code>20 5 GIFT</code>)",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            "🎟️ <b>إنشاء كود</b>\n\nأرسل: عدد النقاط ثم عدد الأشخاص\nمثال: <code>20 5</code>\n(يمكنك إضافة اسم للكود: <code>20 5 GIFT</code>)",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1253,8 +1253,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_add_pts"
         await safe_edit_html(
             query,
-            "â <b>Ø´Ø­Ù ÙÙØ§Ø·</b>\n\nØ£Ø±Ø³Ù: ID Ø§ÙÙØ³ØªØ®Ø¯Ù Ø«Ù Ø¹Ø¯Ø¯ Ø§ÙÙÙØ§Ø·\nÙØ«Ø§Ù: <code>123456789 40</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            "➕ <b>شحن نقاط</b>\n\nأرسل: ID المستخدم ثم عدد النقاط\nمثال: <code>123456789 40</code>",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1264,8 +1264,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_add_ch"
         await safe_edit_html(
             query,
-            "ð¢ <b>Ø¥Ø¶Ø§ÙØ© ÙÙØ§Ø© Ø¥Ø¬Ø¨Ø§Ø±ÙØ©</b>\n\nØ£Ø±Ø³Ù ÙØ¹Ø±Ù Ø§ÙÙÙØ§Ø© Ø£Ù Ø±Ø§Ø¨Ø·ÙØ§ Ø£Ù Ø±ÙÙÙØ§:\n<code>@channel</code>\n<code>https://t.me/channel</code>\n<code>-100...</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            "📢 <b>إضافة قناة إجبارية</b>\n\nأرسل معرف القناة أو رابطها أو رقمها:\n<code>@channel</code>\n<code>https://t.me/channel</code>\n<code>-100...</code>",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1274,11 +1274,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         context.user_data["awaiting"] = "owner_del_ch"
         chs = db.list_required_channels()
-        ch_list = "\n".join(f"â¢ <code>{c}</code>" for c in chs) or "â"
+        ch_list = "\n".join(f"• <code>{c}</code>" for c in chs) or "—"
         await safe_edit_html(
             query,
-            f"ðï¸ <b>Ø­Ø°Ù ÙÙØ§Ø©</b>\n\nØ£Ø±Ø³Ù ÙØ¹Ø±Ù Ø§ÙÙÙØ§Ø© Ø§ÙØªÙ ØªØ±ÙØ¯ Ø­Ø°ÙÙØ§.\n\nØ§ÙÙÙÙØ§Øª Ø§ÙØ­Ø§ÙÙØ©:\n{ch_list}",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            f"🗑️ <b>حذف قناة</b>\n\nأرسل معرف القناة التي تريد حذفها.\n\nالقنوات الحالية:\n{ch_list}",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1288,8 +1288,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_ban_user"
         await safe_edit_html(
             query,
-            "ð« <b>Ø­Ø¸Ø± ÙØ³ØªØ®Ø¯Ù</b>\n\nØ£Ø±Ø³Ù ID Ø§ÙÙØ³ØªØ®Ø¯Ù.",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            "🚫 <b>حظر مستخدم</b>\n\nأرسل ID المستخدم.",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1299,8 +1299,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_unban_user"
         await safe_edit_html(
             query,
-            "â <b>ÙÙ Ø§ÙØ­Ø¸Ø±</b>\n\nØ£Ø±Ø³Ù ID Ø§ÙÙØ³ØªØ®Ø¯Ù.",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            "✅ <b>فك الحظر</b>\n\nأرسل ID المستخدم.",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1310,8 +1310,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_add_admin"
         await safe_edit_html(
             query,
-            "ð® <b>Ø¥Ø¶Ø§ÙØ© ÙØ´Ø±Ù</b>\n\nØ£Ø±Ø³Ù ID Ø§ÙÙØ³ØªØ®Ø¯Ù.",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            "👮 <b>إضافة مشرف</b>\n\nأرسل ID المستخدم.",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1320,11 +1320,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         context.user_data["awaiting"] = "owner_del_admin"
         admins = db.list_admins()
-        adm_txt = "\n".join(f"â¢ <code>{a}</code>" for a in admins) or "â"
+        adm_txt = "\n".join(f"• <code>{a}</code>" for a in admins) or "—"
         await safe_edit_html(
             query,
-            f"â <b>Ø¥Ø²Ø§ÙØ© ÙØ´Ø±Ù</b>\n\nØ£Ø±Ø³Ù ID Ø§ÙÙØ´Ø±Ù.\n\nØ§ÙÙØ´Ø±ÙÙÙ:\n{adm_txt}",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("ð", callback_data="owner_menu")]]),
+            f"➖ <b>إزالة مشرف</b>\n\nأرسل ID المشرف.\n\nالمشرفون:\n{adm_txt}",
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1334,19 +1334,19 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         st = db.store_stats()
         chs = db.list_required_channels()
         admins = db.list_admins()
-        chs_txt = "\n".join(f"â¢ <code>{c}</code>" for c in chs) or "â"
-        adm_txt = ", ".join(f"<code>{a}</code>" for a in admins) or "â"
+        chs_txt = "\n".join(f"• <code>{c}</code>" for c in chs) or "—"
+        adm_txt = ", ".join(f"<code>{a}</code>" for a in admins) or "—"
         await safe_edit_html(
             query,
-            "ð <b>Ø§ÙØ¥Ø­ØµØ§Ø¦ÙØ§Øª</b>\n\n"
-            f"ð¥ Ø§ÙÙØ³ØªØ®Ø¯ÙÙÙ: <b>{st['users']}</b>\n"
-            f"ð ÙØ¬ÙÙØ¹ Ø§ÙÙÙØ§Ø·: <b>{st['total_points']}</b>\n"
-            f"ðï¸ Ø§ÙØ£ÙÙØ§Ø¯ Ø§ÙÙÙØ¹ÙØ©: <b>{st['active_codes']}</b>\n"
-            f"ð« Ø§ÙÙØ­Ø¸ÙØ±ÙÙ: <b>{st['banned']}</b>\n"
-            f"ð¢ Ø§ÙÙÙÙØ§Øª: <b>{st['channels']}</b>\n"
-            f"ð® Ø§ÙÙØ´Ø±ÙÙÙ: <b>{st['admins']}</b>\n\n"
-            f"<b>ÙØ§Ø¦ÙØ© Ø§ÙÙØ´Ø±ÙÙÙ:</b> {adm_txt}\n"
-            f"<b>ÙØ§Ø¦ÙØ© Ø§ÙÙÙÙØ§Øª:</b>\n{chs_txt}",
+            "📊 <b>الإحصائيات</b>\n\n"
+            f"👥 المستخدمون: <b>{st['users']}</b>\n"
+            f"💎 مجموع النقاط: <b>{st['total_points']}</b>\n"
+            f"🎟️ الأكواد المفعلة: <b>{st['active_codes']}</b>\n"
+            f"🚫 المحظورون: <b>{st['banned']}</b>\n"
+            f"📢 القنوات: <b>{st['channels']}</b>\n"
+            f"👮 المشرفون: <b>{st['admins']}</b>\n\n"
+            f"<b>قائمة المشرفين:</b> {adm_txt}\n"
+            f"<b>قائمة القنوات:</b>\n{chs_txt}",
             reply_markup=owner_keyboard(uid),
         )
         return
@@ -1406,15 +1406,15 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if awaiting == "redeem_code":
         context.user_data.pop("awaiting", None)
         ok, msg, new_pts = db.redeem_point_code(uid, txt)
-        icon = "â" if ok else "â"
-        await safe_reply_html(update, f"{icon} {redeem_message(lang, ok, msg)}" + (f"\nð <b>{new_pts}</b>" if ok else ""), reply_markup=main_keyboard(uid))
+        icon = "✅" if ok else "❌"
+        await safe_reply_html(update, f"{icon} {redeem_message(lang, ok, msg)}" + (f"\n💎 <b>{new_pts}</b>" if ok else ""), reply_markup=main_keyboard(uid))
         return
 
     if awaiting == "owner_make_code" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         parts = txt.split()
         if len(parts) < 2 or not parts[0].isdigit() or not parts[1].isdigit():
-            await safe_reply_html(update, "â ØµÙØºØ© Ø®Ø§Ø·Ø¦Ø©. ÙØ«Ø§Ù: <code>20 5</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ صيغة خاطئة. مثال: <code>20 5</code>", reply_markup=owner_keyboard(uid))
             return
         pts = int(parts[0])
         uses = int(parts[1])
@@ -1423,18 +1423,18 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if ok:
             await safe_reply_html(
                 update,
-                f"â <b>ØªÙ Ø¥ÙØ´Ø§Ø¡ Ø§ÙÙÙØ¯</b>\n\nðï¸ <code>{res_code}</code>\nð Ø§ÙÙÙØ§Ø·: <b>{pts}</b>\nð¥ Ø¹Ø¯Ø¯ Ø§ÙØ£Ø´Ø®Ø§Øµ: <b>{uses}</b>",
+                f"✅ <b>تم إنشاء الكود</b>\n\n🎟️ <code>{res_code}</code>\n💎 النقاط: <b>{pts}</b>\n👥 عدد الأشخاص: <b>{uses}</b>",
                 reply_markup=owner_keyboard(uid),
             )
         else:
-            await safe_reply_html(update, f"â {res_code}", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, f"❌ {res_code}", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_pts" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         parts = txt.split()
         if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
-            await safe_reply_html(update, "â ØµÙØºØ© Ø®Ø§Ø·Ø¦Ø©. ÙØ«Ø§Ù: <code>123456789 40</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ صيغة خاطئة. مثال: <code>123456789 40</code>", reply_markup=owner_keyboard(uid))
             return
         target_id = int(parts[0])
         add_amt = int(parts[1])
@@ -1442,72 +1442,72 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if ok:
             await safe_reply_html(
                 update,
-                f"â ØªÙØª Ø¥Ø¶Ø§ÙØ© <b>{add_amt}</b> ÙÙØ·Ø© Ø¥ÙÙ <code>{target_id}</code>\nØ±ØµÙØ¯Ù Ø§ÙØ¢Ù: <b>{total_user_pts}</b>",
+                f"✅ تمت إضافة <b>{add_amt}</b> نقطة إلى <code>{target_id}</code>\nرصيده الآن: <b>{total_user_pts}</b>",
                 reply_markup=owner_keyboard(uid),
             )
         else:
-            await safe_reply_html(update, "â ÙÙ ØªØªÙ Ø§ÙØ¥Ø¶Ø§ÙØ©. Ø§ÙØ¹Ø¯Ø¯ ÙØ¬Ø¨ Ø£Ù ÙÙÙÙ Ø£ÙØ¨Ø± ÙÙ ØµÙØ±.", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ لم تتم الإضافة. العدد يجب أن يكون أكبر من صفر.", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_ch" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         ok, val = db.add_required_channel(txt)
         if ok:
-            await safe_reply_html(update, f"â ØªÙØª Ø¥Ø¶Ø§ÙØ© Ø§ÙÙÙØ§Ø©: <code>{val}</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, f"✅ تمت إضافة القناة: <code>{val}</code>", reply_markup=owner_keyboard(uid))
         else:
-            await safe_reply_html(update, "â ÙØ°Ù Ø§ÙÙÙØ§Ø© ÙØ¶Ø§ÙØ© ÙØ³Ø¨ÙØ§Ù." if val == "exists" else "â ÙØ¹Ø±Ù Ø§ÙÙÙØ§Ø© ØºÙØ± ØµØ§ÙØ­.", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ هذه القناة مضافة مسبقاً." if val == "exists" else "❌ معرف القناة غير صالح.", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_del_ch" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         ok = db.remove_required_channel(txt)
-        await safe_reply_html(update, "â ØªÙ Ø­Ø°Ù Ø§ÙÙÙØ§Ø©." if ok else "â Ø§ÙÙÙØ§Ø© ØºÙØ± ÙÙØ¬ÙØ¯Ø©.", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, "✅ تم حذف القناة." if ok else "❌ القناة غير موجودة.", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_ban_user" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "â Ø£Ø±Ø³Ù ID ØµØ­ÙØ­Ø§Ù (Ø£Ø±ÙØ§Ù ÙÙØ·).", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         if is_protected_staff(target_id):
-            await safe_reply_html(update, "â ï¸ ÙØ§ ÙÙÙÙ Ø­Ø¸Ø± Ø§ÙÙØ§ÙÙ Ø£Ù Ø§ÙÙØ´Ø±ÙÙÙ.", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "⚠️ لا يمكن حظر المالك أو المشرفين.", reply_markup=owner_keyboard(uid))
             return
         db.set_user_ban(target_id, True)
-        await safe_reply_html(update, f"ð« ØªÙ Ø­Ø¸Ø± <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"🚫 تم حظر <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_unban_user" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "â Ø£Ø±Ø³Ù ID ØµØ­ÙØ­Ø§Ù (Ø£Ø±ÙØ§Ù ÙÙØ·).", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         db.set_user_ban(target_id, False)
-        await safe_reply_html(update, f"â ØªÙ ÙÙ Ø§ÙØ­Ø¸Ø± Ø¹Ù <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"✅ تم فك الحظر عن <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_admin" and is_owner(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "â Ø£Ø±Ø³Ù ID ØµØ­ÙØ­Ø§Ù (Ø£Ø±ÙØ§Ù ÙÙØ·).", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         if is_owner(target_id):
-            await safe_reply_html(update, "â ï¸ ÙØ°Ø§ ÙÙ Ø§ÙÙØ§ÙÙ ÙÙØ³Ù.", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "⚠️ هذا هو المالك نفسه.", reply_markup=owner_keyboard(uid))
             return
         db.add_admin(target_id, uid)
-        await safe_reply_html(update, f"ð® ØªÙØª Ø¥Ø¶Ø§ÙØ© Ø§ÙÙØ´Ø±Ù <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"👮 تمت إضافة المشرف <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_del_admin" and is_owner(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "â Ø£Ø±Ø³Ù ID ØµØ­ÙØ­Ø§Ù (Ø£Ø±ÙØ§Ù ÙÙØ·).", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         ok = db.remove_admin(target_id)
-        await safe_reply_html(update, "â ØªÙØª Ø¥Ø²Ø§ÙØ© Ø§ÙÙØ´Ø±Ù." if ok else "â ÙØ°Ø§ Ø§ÙÙØ³ØªØ®Ø¯Ù ÙÙØ³ ÙØ´Ø±ÙØ§Ù.", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, "✅ تمت إزالة المشرف." if ok else "❌ هذا المستخدم ليس مشرفاً.", reply_markup=owner_keyboard(uid))
         return
 
     await safe_reply_html(
@@ -1526,12 +1526,12 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
 
 if __name__ == "__main__":
     if not TELEGRAM_BOT_TOKEN:
-        raise RuntimeError("ÙØ±Ø¬Ù Ø¶Ø¨Ø· ÙØªØºÙØ± Ø§ÙØ¨ÙØ¦Ø© TELEGRAM_BOT_TOKEN ÙØ¨Ù Ø§ÙØªØ´ØºÙÙ.")
+        raise RuntimeError("يرجى ضبط متغير البيئة TELEGRAM_BOT_TOKEN قبل التشغيل.")
     app = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).concurrent_updates(True).post_init(setup_commands).build()
     app.add_handler(CommandHandler("start", cmd_start, filters=filters.ChatType.PRIVATE))
     app.add_handler(CommandHandler("help", cmd_help, filters=filters.ChatType.PRIVATE))
     app.add_handler(CallbackQueryHandler(on_callback))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
-    print("ð Ø¨ÙØª Ø§ÙÙØªØ¬Ø± ÙØªÙÙÙØ¯ Ø§ÙØ­Ø³Ø§Ø¨Ø§Øª ÙØ¹ÙÙ Ø§ÙØ¢Ù...")
+    print("🚀 بوت المتجر وتوليد الحسابات يعمل الآن...")
     app.run_polling(drop_pending_updates=True)
