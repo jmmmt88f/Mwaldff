@@ -326,10 +326,24 @@ def _save_device_entry(uid_key: str, device_id: str, client_ip: str, dev_tuple: 
             pass
 
 
+def _sanitize_game_name(raw_name: str, fallback: str = "RA7") -> str:
+    """Allow Arabic letters, Latin/stylized/decorated Unicode characters, numbers, spaces, _, -, and dots."""
+    s = (raw_name or "").strip()
+    if not s:
+        s = fallback
+    # Remove control characters and zero-width invisible chars
+    cleaned = "".join(
+        ch for ch in s
+        if ch.isprintable() and ord(ch) not in (0x200B, 0x200C, 0x200D, 0xFEFF)
+    )
+    cleaned = " ".join(cleaned.split())
+    return cleaned[:16] if cleaned else fallback
+
+
 def generate_random_name(prefix: str = "RA7") -> str:
-    clean_pfx = (prefix or "RA7").strip().rstrip("_")
+    clean_pfx = _sanitize_game_name((prefix or "RA7").rstrip("_"), fallback="RA7")
     chars = string.ascii_uppercase + string.digits
-    suffix = "".join(random.choices(chars, k=5))
+    suffix = "".join(random.choices(chars, k=4))
     return f"{clean_pfx}_{suffix}"
 
 
@@ -616,8 +630,13 @@ class GarenaClient:
         url = f"{base}/MajorRegister"
         host_hdr = base.replace("https://", "").replace("http://", "").split("/")[0] or "loginbp.ppmainecoonghj.com"
         field14 = bytes(ord(c) ^ KEYSTREAM[i % 32] for i, c in enumerate(open_id))
-        tag = (prefix or "RA7").strip().rstrip("_")
-        candidates = [name, f"{tag}{''.join(random.choices(string.ascii_uppercase + string.digits, k=5))}", f"FF_{''.join(random.choices(string.ascii_uppercase + string.digits, k=5))}"]
+        tag = _sanitize_game_name((prefix or "RA7").rstrip("_"), fallback="RA7")
+        candidates = [
+            _sanitize_game_name(name, fallback=tag),
+            f"{tag}_{''.join(random.choices(string.ascii_uppercase + string.digits, k=4))}",
+            f"{tag}{''.join(random.choices(string.ascii_uppercase + string.digits, k=4))}",
+            f"FF_{''.join(random.choices(string.ascii_uppercase + string.digits, k=5))}",
+        ]
         for cand in candidates:
             fields = {
                 1: cand,

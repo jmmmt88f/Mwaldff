@@ -186,8 +186,8 @@ TEXTS = {
             "💎 <b>للحصول على نقاط:</b> الهدية اليومية، دعوة الأصدقاء، أو إدخال كود.\n"
             "↩️ إذا لم يُنشأ كامل العدد، يصلك ما تم إنشاؤه وترجع نقاط الباقي إليك تلقائياً."
         ),
-        "step1_ask_name": "🏷️ <b>الخطوة 1 من 3: الاسم</b>\n\nاكتب اسم الحسابات بحروف إنجليزية أو أرقام (حتى 14).\nمثال: <code>VIP</code>",
-        "bad_name": "⚠️ الاسم غير صالح. استخدم حروفاً إنجليزية أو أرقاماً فقط، مثل <code>VIP</code>.",
+        "step1_ask_name": "🏷️ <b>الخطوة 1 من 3: الاسم</b>\n\nاكتب اسم الحسابات (يدعم العربية، الأسماء المزخرفة، الحروف الإنجليزية والأرقام).\nأمثلة: <code>عبدالرحيم</code> أو <code>𝑀𝑜𝑟𝑎𝑑 𝑆𝑇𝑂𝑅</code>",
+        "bad_name": "⚠️ الاسم غير صالح. أرسل اسماً واضحاً يدعم العربية أو الزخرفة أو الحروف والأرقام، مثل <code>عبدالرحيم</code> أو <code>𝑀𝑜𝑟𝑎𝑑 𝑆𝑇𝑂𝑅</code>.",
         "step2_ask_count": "✅ الاسم: <code>{prefix}</code>\n\n🔢 <b>الخطوة 2 من 3: العدد</b>\n\nاختر من الأزرار أو اكتب رقماً من 1 إلى {max}.",
         "bad_count": "⚠️ اكتب رقماً فقط من 1 إلى {max}.",
         "step3_ask_server": "✅ العدد: <b>{count}</b>\n💰 التكلفة: <b>{cost}</b> نقطة\n\n🌍 <b>الخطوة 3 من 3: اختر السيرفر</b>\n<i>يبدأ الإنشاء فور اختيارك.</i>",
@@ -249,8 +249,8 @@ TEXTS = {
             "💎 <b>Get points:</b> daily gift, inviting friends, or a code.\n"
             "↩️ Points for unfulfilled accounts are refunded automatically."
         ),
-        "step1_ask_name": "🏷️ <b>Step 1 of 3: Name</b>\n\nType a name using English letters or numbers (up to 14).\nExample: <code>VIP</code>",
-        "bad_name": "⚠️ Invalid name. Use English letters or numbers only, e.g. <code>VIP</code>.",
+        "step1_ask_name": "🏷️ <b>Step 1 of 3: Name</b>\n\nType a name (supports Arabic, decorated/stylized names, letters & numbers).\nExamples: <code>عبدالرحيم</code> or <code>𝑀𝑜𝑟𝑎𝑑 𝑆𝑇𝑂𝑅</code>",
+        "bad_name": "⚠️ Invalid name. Use Arabic, decorated/stylized characters, letters, or numbers, e.g. <code>عبدالرحيم</code> or <code>𝑀𝑜𝑟𝑎𝑑 𝑆𝑇𝑂𝑅</code>.",
         "step2_ask_count": "✅ Name: <code>{prefix}</code>\n\n🔢 <b>Step 2 of 3: How many?</b>\n\nTap a button or type a number from 1 to {max}.",
         "bad_count": "⚠️ Type a number from 1 to {max}.",
         "step3_ask_server": "✅ Count: <b>{count}</b>\n💰 Cost: <b>{cost}</b> points\n\n🌍 <b>Step 3 of 3: Pick a server</b>\n<i>Creation starts as soon as you choose.</i>",
@@ -312,8 +312,8 @@ TEXTS = {
             "💎 <b>Gagner des points :</b> cadeau du jour, parrainage ou code.\n"
             "↩️ Les points des comptes non créés sont remboursés automatiquement."
         ),
-        "step1_ask_name": "🏷️ <b>Étape 1 sur 3 : le nom</b>\n\nTapez un nom en lettres latines ou chiffres (14 maximum).\nExemple : <code>VIP</code>",
-        "bad_name": "⚠️ Nom non valide. Lettres latines ou chiffres uniquement, ex. <code>VIP</code>.",
+        "step1_ask_name": "🏷️ <b>Étape 1 sur 3 : le nom</b>\n\nTapez un nom (accepte l'arabe, les noms décorés/stylisés, lettres et chiffres).\nExemples : <code>عبدالرحيم</code> ou <code>𝑀𝑜𝑟𝑎𝑑 𝑆𝑇𝑂𝑅</code>",
+        "bad_name": "⚠️ Nom non valide. Utilisez l'arabe, des caractères décorés/stylisés, des lettres ou des chiffres.",
         "step2_ask_count": "✅ Nom : <code>{prefix}</code>\n\n🔢 <b>Étape 2 sur 3 : le nombre</b>\n\nTouchez un bouton ou tapez un nombre de 1 à {max}.",
         "bad_count": "⚠️ Tapez un nombre de 1 à {max}.",
         "step3_ask_server": "✅ Nombre : <b>{count}</b>\n💰 Coût : <b>{cost}</b> points\n\n🌍 <b>Étape 3 sur 3 : le serveur</b>\n<i>La création démarre dès votre choix.</i>",
@@ -836,27 +836,35 @@ async def execute_order(
     def _run_batch():
         try:
             holder["res"] = _generate_resilient_batch(count=count, region=region, prefix=prefix)
+        except Exception:
+            logging.exception("Batch generation failed")
+            holder["res"] = []
         finally:
             loop.call_soon_threadsafe(done_event.set)
 
     fut = loop.run_in_executor(None, _run_batch)
     start_ts = time.monotonic()
     last_ui_ts = start_ts
+    max_wait_sec = 45.0
+
     while not done_event.is_set():
+        elapsed = time.monotonic() - start_ts
+        if elapsed >= max_wait_sec:
+            logging.warning("Batch generation timed out after %.1fs", elapsed)
+            break
         try:
-            await asyncio.wait_for(done_event.wait(), timeout=5.0)
+            await asyncio.wait_for(done_event.wait(), timeout=min(5.0, max_wait_sec - elapsed))
             break
         except asyncio.TimeoutError:
             now_ts = time.monotonic()
-            if now_ts - last_ui_ts >= 5.0:
+            if now_ts - last_ui_ts >= 5.0 and not done_event.is_set():
                 last_ui_ts = now_ts
-                elapsed = int(now_ts - start_ts)
                 await safe_edit_html(
                     status_msg,
-                    f"{tr(lang, 'working', count=count, prefix=prefix, region=region)}\n⏱️ <code>{elapsed}s</code>",
+                    f"{tr(lang, 'working', count=count, prefix=prefix, region=region)}\n⏱️ <code>{int(now_ts - start_ts)}s</code>",
                 )
-    await fut
-    generated = holder["res"]
+
+    generated = holder.get("res") or []
 
     success_count = len(generated)
     failed_count = max(0, count - success_count)
@@ -1357,9 +1365,14 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     awaiting = context.user_data.get("awaiting")
 
     if awaiting == "wiz_name":
-        if not re.search(r"[A-Za-z0-9_-]", txt):
+        cleaned_txt = "".join(
+            ch for ch in txt
+            if ch.isprintable() and ord(ch) not in (0x200B, 0x200C, 0x200D, 0xFEFF)
+        ).strip()
+        if not cleaned_txt or len(cleaned_txt) > 20 or not any(ch.isalnum() for ch in cleaned_txt):
             await safe_reply_html(update, tr(lang, "bad_name"), reply_markup=back_keyboard(lang))
             return
+        txt = cleaned_txt
         saved_prefix = db.set_user_prefix(uid, txt)
         context.user_data["wiz"] = {"prefix": saved_prefix}
         context.user_data["awaiting"] = "wiz_count_text"
