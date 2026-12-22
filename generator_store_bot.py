@@ -21,7 +21,7 @@ if _env_file.exists():
         os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.error import BadRequest, Forbidden, TelegramError
+from telegram.error import BadRequest, Conflict, Forbidden, TelegramError
 from telegram.ext import (
     ApplicationBuilder,
     CommandHandler,
@@ -64,15 +64,9 @@ def is_protected_staff(user_id: int) -> bool:
 
 
 def colored_btn(text: str, callback_data: str = None, url: str = None, style: str = "primary") -> InlineKeyboardButton:
-    kwargs = {"text": text}
-    if url:
-        kwargs["url"] = url
-    else:
-        kwargs["callback_data"] = callback_data
-    try:
-        return InlineKeyboardButton(**kwargs, style=style)
-    except (TypeError, ValueError):
-        return InlineKeyboardButton(**kwargs)
+    if url is not None:
+        return InlineKeyboardButton(text=text, url=url)
+    return InlineKeyboardButton(text=text, callback_data=callback_data or "home")
 
 
 def tr(lang: str, key: str, **fmt) -> str:
@@ -188,9 +182,9 @@ def tr(lang: str, key: str, **fmt) -> str:
 def language_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            colored_btn("🇸🇦 العربية", "setlang_ar", "success"),
-            colored_btn("🇬🇧 English", "setlang_en", "primary"),
-            colored_btn("🇫🇷 Français", "setlang_fr", "primary"),
+            colored_btn("🇸🇦 العربية", callback_data="setlang_ar"),
+            colored_btn("🇬🇧 English", callback_data="setlang_en"),
+            colored_btn("🇫🇷 Français", callback_data="setlang_fr"),
         ]
     ])
 
@@ -199,24 +193,24 @@ def main_keyboard(user_id: int) -> InlineKeyboardMarkup:
     lang = db.get_user_language(user_id)
     rows = [
         [
-            colored_btn(tr(lang, "btn_wizard"), "wiz_start", "success"),
+            colored_btn(tr(lang, "btn_wizard"), callback_data="wiz_start"),
         ],
         [
-            colored_btn(tr(lang, "btn_server"), "region_menu", "primary"),
-            colored_btn(tr(lang, "btn_shop"), "shop_menu", "primary"),
+            colored_btn(tr(lang, "btn_server"), callback_data="region_menu"),
+            colored_btn(tr(lang, "btn_shop"), callback_data="shop_menu"),
         ],
         [
-            colored_btn(tr(lang, "btn_invite"), "invite_menu", "success"),
-            colored_btn(tr(lang, "btn_daily"), "daily_gift", "primary"),
+            colored_btn(tr(lang, "btn_invite"), callback_data="invite_menu"),
+            colored_btn(tr(lang, "btn_daily"), callback_data="daily_gift"),
         ],
         [
-            colored_btn(tr(lang, "btn_code"), "redeem_prompt", "primary"),
-            colored_btn(tr(lang, "btn_wallet"), "my_wallet", "primary"),
+            colored_btn(tr(lang, "btn_code"), callback_data="redeem_prompt"),
+            colored_btn(tr(lang, "btn_wallet"), callback_data="my_wallet"),
         ],
     ]
     if is_staff(user_id):
         rows.append([
-            colored_btn(tr(lang, "btn_staff"), "owner_menu", "danger"),
+            colored_btn(tr(lang, "btn_staff"), callback_data="owner_menu"),
         ])
     return InlineKeyboardMarkup(rows)
 
@@ -225,17 +219,17 @@ def wizard_count_keyboard(user_id: int) -> InlineKeyboardMarkup:
     lang = db.get_user_language(user_id)
     return InlineKeyboardMarkup([
         [
-            colored_btn("1", "wiz_cnt_1", "success"),
-            colored_btn("5", "wiz_cnt_5", "success"),
-            colored_btn("10", "wiz_cnt_10", "success"),
+            colored_btn("1", callback_data="wiz_cnt_1"),
+            colored_btn("5", callback_data="wiz_cnt_5"),
+            colored_btn("10", callback_data="wiz_cnt_10"),
         ],
         [
-            colored_btn("25", "wiz_cnt_25", "primary"),
-            colored_btn("50", "wiz_cnt_50", "primary"),
-            colored_btn("100", "wiz_cnt_100", "primary"),
+            colored_btn("25", callback_data="wiz_cnt_25"),
+            colored_btn("50", callback_data="wiz_cnt_50"),
+            colored_btn("100", callback_data="wiz_cnt_100"),
         ],
         [
-            colored_btn(tr(lang, "btn_back"), "home", "danger"),
+            colored_btn(tr(lang, "btn_back"), callback_data="home"),
         ],
     ])
 
@@ -246,9 +240,9 @@ def wizard_server_keyboard(user_id: int) -> InlineKeyboardMarkup:
     for i in range(0, len(db.SERVER_CHOICES), 2):
         row = []
         for code, label in db.SERVER_CHOICES[i:i + 2]:
-            row.append(colored_btn(label, f"wiz_srv_{code}", "success"))
+            row.append(colored_btn(label, callback_data=f"wiz_srv_{code}"))
         rows.append(row)
-    rows.append([colored_btn(tr(lang, "btn_back"), "home", "danger")])
+    rows.append([colored_btn(tr(lang, "btn_back"), callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -258,21 +252,21 @@ def shop_keyboard(user_id: int) -> InlineKeyboardMarkup:
     max_can_buy = min(db.MAX_BATCH_ACCOUNTS, pts // db.POINTS_PER_ACCOUNT)
     return InlineKeyboardMarkup([
         [
-            colored_btn("1 (2ن)", "buy_1", "success"),
-            colored_btn("5 (10ن)", "buy_5", "success"),
-            colored_btn("10 (20ن)", "buy_10", "success"),
+            colored_btn("1 (2ن)", callback_data="buy_1"),
+            colored_btn("5 (10ن)", callback_data="buy_5"),
+            colored_btn("10 (20ن)", callback_data="buy_10"),
         ],
         [
-            colored_btn("25 (50ن)", "buy_25", "primary"),
-            colored_btn("50 (100ن)", "buy_50", "primary"),
-            colored_btn(f"{max_can_buy}", "buy_max", "primary"),
+            colored_btn("25 (50ن)", callback_data="buy_25"),
+            colored_btn("50 (100ن)", callback_data="buy_50"),
+            colored_btn(f"{max_can_buy}", callback_data="buy_max"),
         ],
         [
-            colored_btn(tr(lang, "btn_wizard"), "wiz_start", "success"),
-            colored_btn(tr(lang, "btn_server"), "region_menu", "primary"),
+            colored_btn(tr(lang, "btn_wizard"), callback_data="wiz_start"),
+            colored_btn(tr(lang, "btn_server"), callback_data="region_menu"),
         ],
         [
-            colored_btn(tr(lang, "btn_back"), "home", "danger"),
+            colored_btn(tr(lang, "btn_back"), callback_data="home"),
         ],
     ])
 
@@ -283,44 +277,44 @@ def region_keyboard(user_id: int) -> InlineKeyboardMarkup:
     for i in range(0, len(db.SERVER_CHOICES), 2):
         row = []
         for code, label in db.SERVER_CHOICES[i:i + 2]:
-            row.append(colored_btn(label, f"reg_{code}", "primary"))
+            row.append(colored_btn(label, callback_data=f"reg_{code}"))
         rows.append(row)
-    rows.append([colored_btn(tr(lang, "btn_back"), "home", "danger")])
+    rows.append([colored_btn(tr(lang, "btn_back"), callback_data="home")])
     return InlineKeyboardMarkup(rows)
 
 
 def owner_keyboard(user_id: int) -> InlineKeyboardMarkup:
     rows = [
         [
-            colored_btn("🎟️ كود (نقاط + أشخاص)", "owner_make_code", "success"),
-            colored_btn("➕ شحن عبر ID", "owner_add_pts", "primary"),
+            colored_btn("🎟️ كود (نقاط + أشخاص)", callback_data="owner_make_code"),
+            colored_btn("➕ شحن عبر ID", callback_data="owner_add_pts"),
         ],
         [
-            colored_btn("📢 إضافة قناة إجبارية", "owner_add_ch", "success"),
-            colored_btn("🗑️ حذف قناة إجبارية", "owner_del_ch", "danger"),
+            colored_btn("📢 إضافة قناة إجبارية", callback_data="owner_add_ch"),
+            colored_btn("🗑️ حذف قناة إجبارية", callback_data="owner_del_ch"),
         ],
         [
-            colored_btn("🚫 حظر شخص (ID)", "owner_ban_user", "danger"),
-            colored_btn("✅ فك حظر (ID)", "owner_unban_user", "success"),
+            colored_btn("🚫 حظر شخص (ID)", callback_data="owner_ban_user"),
+            colored_btn("✅ فك حظر (ID)", callback_data="owner_unban_user"),
         ],
     ]
     if is_owner(user_id):
         rows.append([
-            colored_btn("👮 إضافة مشرف (ID)", "owner_add_admin", "success"),
-            colored_btn("➖ إزالة مشرف (ID)", "owner_del_admin", "danger"),
+            colored_btn("👮 إضافة مشرف (ID)", callback_data="owner_add_admin"),
+            colored_btn("➖ إزالة مشرف (ID)", callback_data="owner_del_admin"),
         ])
     rows.append([
-        colored_btn("📋 الإحصائيات والمشرفون", "owner_stats", "primary"),
-        colored_btn("🔙 الرئيسية", "home", "danger"),
+        colored_btn("📋 الإحصائيات والمشرفون", callback_data="owner_stats"),
+        colored_btn("🔙 الرئيسية", callback_data="home"),
     ])
     return InlineKeyboardMarkup(rows)
 
 
 def _channel_to_url(ch_ref: str) -> str | None:
     s = (ch_ref or "").strip()
-    if s.startswith("@"):
+    if s.startswith("@") and len(s) > 1:
         return f"https://t.me/{s[1:]}"
-    if s.startswith("+"):
+    if s.startswith("+") and len(s) > 1:
         return f"https://t.me/{s}"
     return None
 
@@ -409,10 +403,10 @@ async def enforce_access_and_referral(update: Update, context: ContextTypes.DEFA
         for idx, ch in enumerate(missing, 1):
             url = _channel_to_url(ch)
             if url:
-                btn_rows.append([colored_btn(f"{tr(lang, 'sub_btn')} #{idx} ({ch})", url=url, style="primary")])
+                btn_rows.append([colored_btn(f"{tr(lang, 'sub_btn')} #{idx} ({ch})", url=url)])
             else:
-                btn_rows.append([colored_btn(f"{ch}", callback_data="check_subs", style="primary")])
-        btn_rows.append([colored_btn(tr(lang, "sub_check"), callback_data="check_subs", style="success")])
+                btn_rows.append([colored_btn(f"{ch}", callback_data="check_subs")])
+        btn_rows.append([colored_btn(tr(lang, "sub_check"), callback_data="check_subs")])
         kb = InlineKeyboardMarkup(btn_rows)
         msg = tr(lang, "sub_prompt") + "\n" + "\n".join(f"• <code>{c}</code>" for c in missing)
         if update.callback_query:
@@ -676,7 +670,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             tr(lang, "step1_ask_name"),
-            reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), "home", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), callback_data="home")]]),
         )
         return
 
@@ -720,7 +714,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             tr(lang, "invite_msg", reward=db.REFERRAL_REWARD_POINTS, link=invite_link),
-            reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), "home", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), callback_data="home")]]),
         )
         return
 
@@ -790,7 +784,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             "🎟️",
-            reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), "home", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), callback_data="home")]]),
         )
         return
 
@@ -807,7 +801,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             "🎟️ <code>20 5</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -818,7 +812,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             "➕ <code>123456789 40</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -829,7 +823,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             "📢 <code>@channel</code> أو <code>https://t.me/channel</code> أو <code>-100...</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -842,7 +836,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             f"🗑️ <code>@channel</code>\n{ch_list}",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -853,7 +847,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             "🚫 <code>123456789</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -864,7 +858,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             "✅ <code>123456789</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -875,7 +869,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             "👮 <code>123456789</code>",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -888,7 +882,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe_edit_html(
             query,
             f"➖ <code>123456789</code>\n{adm_txt}",
-            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", "owner_menu", "danger")]]),
+            reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
 
@@ -1061,6 +1055,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
+    if isinstance(context.error, Conflict):
+        logging.warning("Polling conflict detected; another instance may be stopping or active.")
+        return
     logging.error("Unhandled exception while processing update: %s", context.error, exc_info=context.error)
 
 
@@ -1073,4 +1070,4 @@ if __name__ == "__main__":
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
     print("🚀 بوت المتجر وتوليد الحسابات يعمل الآن...")
-    app.run_polling()
+    app.run_polling(drop_pending_updates=True)
