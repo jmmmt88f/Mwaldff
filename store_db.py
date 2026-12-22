@@ -15,6 +15,15 @@ MAX_BATCH_ACCOUNTS = 1000
 DEFAULT_PREFIX = "RA7"
 DEFAULT_REGION = "ME"
 
+SERVER_CHOICES = [
+    ("ME", "الشرق الأوسط (ME)"),
+    ("EUROPE", "أوروبا (EUROPE)"),
+    ("IND", "الهند (IND)"),
+    ("BD", "بنغلاديش (BD)"),
+    ("BR", "البرازيل (BR)"),
+    ("NA", "أمريكا (NA)"),
+]
+
 
 @contextmanager
 def get_conn():
@@ -40,6 +49,7 @@ def init_store_db():
             points INTEGER NOT NULL DEFAULT 0,
             custom_prefix TEXT NOT NULL DEFAULT 'RA7',
             region TEXT NOT NULL DEFAULT 'ME',
+            is_banned INTEGER NOT NULL DEFAULT 0,
             created_at REAL NOT NULL
         );
 
@@ -69,6 +79,9 @@ def init_store_db():
             created_at REAL NOT NULL
         );
         """)
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "is_banned" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
 
 
 def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
@@ -77,8 +90,8 @@ def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
         row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
         if not row:
             conn.execute(
-                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, created_at)
-                   VALUES(?, ?, ?, 0, ?, ?, ?)""",
+                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, is_banned, created_at)
+                   VALUES(?, ?, ?, 0, ?, ?, 0, ?)""",
                 (user_id, username or "", full_name or "", DEFAULT_PREFIX, DEFAULT_REGION, now),
             )
             row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
@@ -89,6 +102,28 @@ def ensure_user(user_id: int, username: str = "", full_name: str = "") -> dict:
             )
             row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
     return dict(row)
+
+
+def is_user_banned(user_id: int) -> bool:
+    with get_conn() as conn:
+        row = conn.execute("SELECT is_banned FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        return bool(row and int(row["is_banned"]) == 1)
+
+
+def set_user_ban(target_user_id: int, banned: bool) -> bool:
+    val = 1 if banned else 0
+    now = time.time()
+    with get_conn() as conn:
+        row = conn.execute("SELECT user_id FROM users WHERE user_id = ?", (target_user_id,)).fetchone()
+        if not row:
+            conn.execute(
+                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, is_banned, created_at)
+                   VALUES(?, '', '', 0, ?, ?, ?, ?)""",
+                (target_user_id, DEFAULT_PREFIX, DEFAULT_REGION, val, now),
+            )
+        else:
+            conn.execute("UPDATE users SET is_banned = ? WHERE user_id = ?", (val, target_user_id))
+    return True
 
 
 def get_points(user_id: int) -> int:
@@ -122,8 +157,8 @@ def add_points_by_id(target_user_id: int, amount: int, reason: str = "owner_add"
         row = conn.execute("SELECT points FROM users WHERE user_id = ?", (target_user_id,)).fetchone()
         if not row:
             conn.execute(
-                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, created_at)
-                   VALUES(?, '', '', ?, ?, ?, ?)""",
+                """INSERT INTO users(user_id, username, full_name, points, custom_prefix, region, is_banned, created_at)
+                   VALUES(?, '', '', ?, ?, ?, 0, ?)""",
                 (target_user_id, amount, DEFAULT_PREFIX, DEFAULT_REGION, now),
             )
             new_pts = amount
@@ -233,7 +268,8 @@ def store_stats() -> dict:
         users_cnt = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
         pts_sum = conn.execute("SELECT COALESCE(SUM(points), 0) AS s FROM users").fetchone()["s"]
         codes_cnt = conn.execute("SELECT COUNT(*) AS c FROM point_codes WHERE active = 1").fetchone()["c"]
-    return {"users": users_cnt, "total_points": pts_sum, "active_codes": codes_cnt}
+        banned_cnt = conn.execute("SELECT COUNT(*) AS c FROM users WHERE is_banned = 1").fetchone()["c"]
+    return {"users": users_cnt, "total_points": pts_sum, "active_codes": codes_cnt, "banned": banned_cnt}
 
 
 init_store_db()
