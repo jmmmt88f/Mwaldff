@@ -1,20 +1,16 @@
-# متجر ومولّد الحسابات لبوت تيليجرام
+# متجر ومولّد الحسابات لبوت تيليجرام (جاهز لـ Railway / Railpack)
 
 ## الملفات المضمنة:
+- `generator_store_bot.py`: البوت الرئيسي بالأزرار الملونة ولوحة المالك ودعم قراءة `.env` و `sys.path`.
 - `store_db.py`: قاعدة البيانات (SQLite) لإدارة المستخدمين، النقاط، الأكواد، والشحن والإرجاع التلقائي.
-- `generator_store_bot.py`: البوت الرئيسي بالأزرار الملونة ولوحة المالك ونظام المتجر والتوليد.
+- `railpack.json`: لتحديد أمر التشغيل تلقائياً في Railpack (`python generator_store_bot.py`).
+- `Procfile`: أمر تشغيل بديل (`worker: python generator_store_bot.py`).
 - `requirements.txt`: المكتبات المطلوبة.
 - `.env.example`: مثال على متغيرات البيئة المطلوبة.
 
-## طريقة التشغيل:
-1. ضع ملف `guest_generator.py` الخاص بك في نفس المجلد مع هذه الملفات.
-2. ثبّت المتطلبات:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. عيّن `TELEGRAM_BOT_TOKEN` و `OWNER_ID` وشغّل البوت:
-   ```bash
-   export TELEGRAM_BOT_TOKEN="توكن_البوت"
-   export OWNER_ID="آيدي_حسابك"
-   python generator_store_bot.py
-   ```
+## طريقة النشر على Railway:
+1. ارفع جميع هذه الملفات مع ملف `guest_generator.py` في جذر المستودع على GitHub.
+2. في تبويب **Variables** على Railway أضف المتغيرين فقط (بأسماء نظيفة بدون مسافات أو رموز):
+   - `TELEGRAM_BOT_TOKEN`
+   - `OWNER_ID`
+3. اضغط **Deploy / Redeploy**.

@@ -1,9 +1,26 @@
 # -*- coding: utf-8 -*-
 import os
 import io
-import json
+import sys
 import asyncio
 import logging
+from pathlib import Path
+
+# ضمان وجود المجلد الحالي في sys.path
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+# تحميل ملف .env تلقائياً إذا كان موجوداً
+_env_file = BASE_DIR / ".env"
+if _env_file.exists():
+    for _line in _env_file.read_text(encoding="utf-8").splitlines():
+        _line = _line.strip()
+        if not _line or _line.startswith("#") or "=" not in _line:
+            continue
+        _k, _v = _line.split("=", 1)
+        os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     ApplicationBuilder,
@@ -15,7 +32,14 @@ from telegram.ext import (
 )
 
 import store_db as db
-from guest_generator import AccountGenerator
+
+try:
+    from guest_generator import AccountGenerator
+except ImportError as exc:
+    raise RuntimeError(
+        "تعذر العثور على ملف guest_generator.py في نفس المجلد. "
+        "تأكد من وجوده بجانب generator_store_bot.py."
+    ) from exc
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
