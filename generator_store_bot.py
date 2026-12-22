@@ -59,12 +59,8 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 OWNER_ID = int(os.environ.get("OWNER_ID", "0") or "0")
 STORE_NAME = os.environ.get("STORE_NAME", "").strip() or "Nova Store"
-BUY_URL = os.environ.get("BUY_URL", "").strip()  # رابط شراء النقاط (اختياري)
+BUY_URL = os.environ.get("BUY_URL", "").strip()
 
-# توليد واحد في كل مرة، وباقي البوت يبقى يستجيب
-GENERATION_LOCK = asyncio.Lock()
-
-# المستويات: (الحد الأدنى من الحسابات، الشارة)
 RANKS = [(0, "🥉 Bronze"), (50, "🥈 Silver"), (250, "🥇 Gold"), (1000, "💎 Diamond")]
 
 
@@ -81,11 +77,9 @@ def is_protected_staff(user_id: int) -> bool:
 
 
 def colored_btn(text: str, callback_data: str = None, url: str = None, style: str = "primary") -> InlineKeyboardButton:
-    # الألوان: primary أزرق، success أخضر، danger أحمر
-    extra = {"style": style}
     if url is not None:
-        return InlineKeyboardButton(text=text, url=url, api_kwargs=extra)
-    return InlineKeyboardButton(text=text, callback_data=callback_data or "home", api_kwargs=extra)
+        return InlineKeyboardButton(text=text, url=url)
+    return InlineKeyboardButton(text=text, callback_data=(callback_data or "home")[:64])
 
 
 def rank_line(total: int) -> str:
@@ -98,9 +92,6 @@ def rank_line(total: int) -> str:
     return f"{badge}  {'▰' * filled}{'▱' * (5 - filled)}  {total}/{high}"
 
 
-# =====================================================
-#  نصوص البوت (عدّل الكلام من هنا فقط)
-# =====================================================
 TEXTS = {
     "ar": {
         "btn_wheel": "🎡 عجلة الحظ",
@@ -133,7 +124,7 @@ TEXTS = {
             "❓ <b>طريقة الاستخدام</b>\n\n"
             "1️⃣ اضغط «إنشاء حسابات».\n"
             "2️⃣ اكتب الاسم، ثم اختر العدد.\n"
-            "3️⃣ اختر السيرفر، فيبدأ الإنشاء ويصلك ملف بالحسابات.\n\n"
+            "3️⃣ اختر السيرفر، فيبدأ الإنشاء ويظهر لك زر اختيار الصيغة لإرسال الملف.\n\n"
             "💎 <b>للحصول على نقاط:</b> الهدية اليومية، دعوة الأصدقاء، أو إدخال كود.\n"
             "↩️ إذا لم يُنشأ حساب، ترجع نقاطه إليك تلقائياً."
         ),
@@ -195,7 +186,7 @@ TEXTS = {
             "❓ <b>How to use</b>\n\n"
             "1️⃣ Tap “Create accounts”.\n"
             "2️⃣ Type a name, then pick how many.\n"
-            "3️⃣ Pick a server. You will receive a file with the accounts.\n\n"
+            "3️⃣ Pick a server. Choose format when done to receive the file.\n\n"
             "💎 <b>Get points:</b> daily gift, inviting friends, or a code.\n"
             "↩️ Points for accounts that fail are refunded automatically."
         ),
@@ -257,7 +248,7 @@ TEXTS = {
             "❓ <b>Mode d'emploi</b>\n\n"
             "1️⃣ Touchez « Créer des comptes ».\n"
             "2️⃣ Tapez un nom, puis choisissez le nombre.\n"
-            "3️⃣ Choisissez le serveur. Vous recevrez un fichier avec les comptes.\n\n"
+            "3️⃣ Choisissez le serveur et le format pour recevoir le fichier.\n\n"
             "💎 <b>Gagner des points :</b> cadeau du jour, parrainage ou code.\n"
             "↩️ Les points des comptes non créés sont remboursés automatiquement."
         ),
@@ -298,7 +289,6 @@ def tr(lang: str, key: str, **fmt) -> str:
 
 
 def redeem_message(lang: str, ok: bool, msg: str) -> str:
-    """ترجمة رسائل store_db (العربية) بدون تعديل ذلك الملف."""
     if lang == "ar":
         return msg
     if ok:
@@ -617,7 +607,6 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def setup_commands(app):
-    """قائمة الأوامر تظهر في المحادثات الخاصة فقط."""
     try:
         await app.bot.set_my_commands(
             [BotCommand("start", "الرئيسية"), BotCommand("help", "طريقة الاستخدام")],
@@ -671,7 +660,6 @@ def _generate_resilient_batch(count: int, region: str, prefix: str) -> list[dict
             continue
 
     return results[:count]
-
 
 
 def _format_accounts_content(accounts: list[dict], mode: str) -> str:
@@ -736,11 +724,33 @@ async def execute_order(
     await safe_edit_html(status_msg, tr(lang, "working", count=count, prefix=prefix, region=region))
 
     loop = asyncio.get_running_loop()
-    async with GENERATION_LOCK:
-        generated = await loop.run_in_executor(
-            None,
-            lambda: _generate_resilient_batch(count=count, region=region, prefix=prefix),
-        )
+    done_event = asyncio.Event()
+    holder = {"res": []}
+
+    def _run_batch():
+        try:
+            holder["res"] = _generate_resilient_batch(count=count, region=region, prefix=prefix)
+        finally:
+            loop.call_soon_threadsafe(done_event.set)
+
+    fut = loop.run_in_executor(None, _run_batch)
+    start_ts = time.monotonic()
+    last_ui_ts = start_ts
+    while not done_event.is_set():
+        try:
+            await asyncio.wait_for(done_event.wait(), timeout=5.0)
+            break
+        except asyncio.TimeoutError:
+            now_ts = time.monotonic()
+            if now_ts - last_ui_ts >= 5.0:
+                last_ui_ts = now_ts
+                elapsed = int(now_ts - start_ts)
+                await safe_edit_html(
+                    status_msg,
+                    f"{tr(lang, 'working', count=count, prefix=prefix, region=region)}\n⏱️ <code>{elapsed}s</code>",
+                )
+    await fut
+    generated = holder["res"]
 
     success_count = len(generated)
     failed_count = max(0, count - success_count)
@@ -756,13 +766,12 @@ async def execute_order(
 
     if generated:
         pending_map = context.bot_data.setdefault("pending_deliveries", {})
-        # Keep map bounded so memory stays small
         if len(pending_map) > 500:
-            oldest_keys = list(pending_map.keys())[:100]
-            for ok_key in oldest_keys:
-                pending_map.pop(ok_key, None)
+            for old_k in list(pending_map.keys())[:100]:
+                pending_map.pop(old_k, None)
+
         delivery_key = f"{uid}_{int(time.time() * 1000)}"
-        pending_map[delivery_key] = {
+        payload_item = {
             "user_id": uid,
             "prefix": prefix,
             "region": region,
@@ -770,6 +779,9 @@ async def execute_order(
             "refund": refund_amount,
             "accounts": generated,
         }
+        pending_map[delivery_key] = payload_item
+        pending_map[f"last_{uid}"] = payload_item
+
         if lang == "en":
             ask_fmt = (
                 f"📦 Ready: <b>{success_count}</b> / <b>{count}</b> accounts"
@@ -788,6 +800,7 @@ async def execute_order(
                 + (f" (وتم إرجاع <b>{refund_amount}</b> نقطة للباقي غير المولّد).\n" if failed_count > 0 else ".\n")
                 + "اختر كيف تريد استلام الحسابات:"
             )
+
         await context.bot.send_message(
             chat_id=uid,
             text=ask_fmt,
@@ -804,7 +817,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = query.from_user
     uid = user.id
 
-    # لا يعمل البوت في المجموعات أو القنوات
     chat = update.effective_chat
     if not chat or chat.type != ChatType.PRIVATE:
         try:
@@ -863,6 +875,44 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except TelegramError:
         pass
     lang = db.get_user_language(uid)
+
+    if data.startswith("fmt_idpass_") or data.startswith("fmt_full_"):
+        is_idpass = data.startswith("fmt_idpass_")
+        d_key = data.replace("fmt_idpass_", "", 1) if is_idpass else data.replace("fmt_full_", "", 1)
+        pending_map = context.bot_data.setdefault("pending_deliveries", {})
+        item = pending_map.pop(d_key, None) or pending_map.pop(f"last_{uid}", None)
+        if not item or int(item.get("user_id", 0)) != uid:
+            await safe_edit_html(query, "⚠️ انتهت صلاحية هذا الاختيار أو تم إرساله مسبقاً.", reply_markup=main_keyboard(uid))
+            return
+        accs = item.get("accounts") or []
+        if not accs:
+            await safe_edit_html(query, "⚠️ لا توجد حسابات جاهزة للإرسال.", reply_markup=main_keyboard(uid))
+            return
+        pfx = item.get("prefix") or "RA7"
+        reg_val = item.get("region") or "ME"
+        mode = "id_pass" if is_idpass else "full"
+        content_str = _format_accounts_content(accs, mode)
+        bio = io.BytesIO(content_str.encode("utf-8"))
+        suffix_lbl = "id_pass" if is_idpass else "full"
+        bio.name = f"{pfx}_{reg_val}_{len(accs)}_{suffix_lbl}.txt"
+        lines = content_str.splitlines()
+        preview_lines = lines[:15]
+        preview_text = tr(lang, "accounts_title") + "\n\n<code>" + "\n".join(html.escape(x) for x in preview_lines) + "</code>"
+        if len(lines) > 15:
+            preview_text += "\n\n" + tr(lang, "more_in_file", n=len(lines))
+        await safe_edit_html(query, f"✅ تم إرسال <b>{len(accs)}</b> حساب بنجاح.", reply_markup=main_keyboard(uid))
+        bio.seek(0)
+        try:
+            await context.bot.send_document(
+                chat_id=uid,
+                document=bio,
+                caption=preview_text if len(preview_text) <= 1024 else f"📋 {len(accs)}",
+                parse_mode="HTML",
+            )
+        except BadRequest:
+            bio.seek(0)
+            await context.bot.send_document(chat_id=uid, document=bio, caption=f"📋 {len(accs)}")
+        return
 
     if data == "home":
         context.user_data.pop("awaiting", None)
@@ -927,13 +977,15 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         count_val = int(wiz["count"])
         context.user_data.pop("wiz", None)
         context.user_data.pop("awaiting", None)
-        await execute_order(
-            update,
-            context,
-            count_val,
-            query,
-            prefix_override=prefix_val,
-            region_override=srv,
+        asyncio.create_task(
+            execute_order(
+                update,
+                context,
+                count_val,
+                query,
+                prefix_override=prefix_val,
+                region_override=srv,
+            )
         )
         return
 
@@ -965,7 +1017,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if data == "wheel":
-        # النتيجة تُحفظ أولاً، والحركة للعرض فقط
         ok, result, pts = db.spin_wheel(uid)
         if not ok:
             await safe_edit_html(query, tr(lang, "wheel_wait", rem=result), reply_markup=back_keyboard(lang))
@@ -1021,7 +1072,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
         else:
             qty = int(part)
-        await execute_order(update, context, qty, query)
+        asyncio.create_task(execute_order(update, context, qty, query))
         return
 
     if data == "region_menu":
@@ -1050,7 +1101,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "owner_menu":
         if not is_staff(uid):
             return
-        context.user_data.pop("awaiting", None)  # زر الرجوع يلغي الطلب السابق
+        context.user_data.pop("awaiting", None)
         await safe_edit_html(query, "👑 <b>لوحة الإدارة</b>\n\nاختر العملية:", reply_markup=owner_keyboard(uid))
         return
 
