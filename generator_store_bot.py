@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 import os
 import io
+import re
 import sys
+import html
 import time
 import asyncio
 import logging
@@ -20,7 +22,14 @@ if _env_file.exists():
         _k, _v = _line.split("=", 1)
         os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    BotCommand,
+    BotCommandScopeAllPrivateChats,
+)
+from telegram.constants import ChatType
 from telegram.error import BadRequest, Conflict, Forbidden, TelegramError
 from telegram.ext import (
     ApplicationBuilder,
@@ -69,114 +78,215 @@ def colored_btn(text: str, callback_data: str = None, url: str = None, style: st
     return InlineKeyboardButton(text=text, callback_data=callback_data or "home")
 
 
+# =====================================================
+#  نصوص البوت (عدّل الكلام من هنا فقط)
+# =====================================================
+TEXTS = {
+    "ar": {
+        "banned": "🚫 تم حظرك من استخدام هذا البوت.",
+        "private_only": "استخدم البوت في المحادثة الخاصة فقط.",
+        "choose_lang": "🌐 <b>اختر لغتك:</b>",
+        "home": (
+            "✨ <b>متجر الحسابات</b>\n\n"
+            "💎 رصيدك: <b>{pts}</b> نقطة\n"
+            "📦 يكفي لإنشاء: <b>{can_buy}</b> حساب\n"
+            "💰 سعر الحساب: <b>{price}</b> نقطة\n\n"
+            "⚙️ <b>إعداداتك</b>\n"
+            "• الاسم: <code>{prefix}</code>\n"
+            "• السيرفر: <code>{region}</code>\n\n"
+            "👇 اختر من الأزرار:"
+        ),
+        "btn_wizard": "⚡ إنشاء حسابات",
+        "btn_server": "🌍 تغيير السيرفر",
+        "btn_shop": "🛒 شراء سريع",
+        "btn_invite": "🎁 دعوة صديق (+{n})",
+        "btn_daily": "☀️ هدية يومية (+{n})",
+        "btn_code": "🎟️ إدخال كود",
+        "btn_wallet": "💎 رصيدي",
+        "btn_help": "❓ طريقة الاستخدام",
+        "btn_staff": "👑 لوحة الإدارة",
+        "btn_back": "🔙 الرئيسية",
+        "btn_keep_name": "✅ استخدم الاسم: {prefix}",
+        "help": (
+            "❓ <b>طريقة الاستخدام</b>\n\n"
+            "1️⃣ اضغط «إنشاء حسابات».\n"
+            "2️⃣ اكتب الاسم، ثم اختر العدد.\n"
+            "3️⃣ اختر السيرفر، فيبدأ الإنشاء ويصلك ملف بالحسابات.\n\n"
+            "💎 <b>للحصول على نقاط:</b> الهدية اليومية، دعوة الأصدقاء، أو إدخال كود.\n"
+            "↩️ إذا لم يُنشأ حساب، ترجع نقاطه إليك تلقائياً."
+        ),
+        "step1_ask_name": "🏷️ <b>الخطوة 1 من 3: الاسم</b>\n\nاكتب اسم الحسابات بحروف إنجليزية أو أرقام (حتى 14).\nمثال: <code>VIP</code>",
+        "bad_name": "⚠️ الاسم غير صالح. استخدم حروفاً إنجليزية أو أرقاماً فقط، مثل <code>VIP</code>.",
+        "step2_ask_count": "✅ الاسم: <code>{prefix}</code>\n\n🔢 <b>الخطوة 2 من 3: العدد</b>\n\nاختر من الأزرار أو اكتب رقماً من 1 إلى {max}.",
+        "bad_count": "⚠️ اكتب رقماً فقط من 1 إلى {max}.",
+        "step3_ask_server": "✅ العدد: <b>{count}</b>\n💰 التكلفة: <b>{cost}</b> نقطة\n\n🌍 <b>الخطوة 3 من 3: اختر السيرفر</b>\n<i>يبدأ الإنشاء فور اختيارك.</i>",
+        "shop": "🛒 <b>شراء سريع</b>\n\n💎 رصيدك: <b>{pts}</b> نقطة\n🏷️ الاسم: <code>{prefix}</code>\n🌍 السيرفر: <code>{region}</code>\n\nاختر العدد:",
+        "btn_pack": "{n} حساب ({cost} نقطة)",
+        "btn_max": "أقصى عدد ({n})",
+        "bad_range": "⚠️ العدد يجب أن يكون من 1 إلى {max}.",
+        "no_points": "❌ <b>رصيدك لا يكفي</b>\n\nالمطلوب: <b>{cost}</b> نقطة\nرصيدك: <b>{pts}</b> نقطة",
+        "working": "⏳ <b>جاري إنشاء {count} حساب...</b>\n\n🏷️ <code>{prefix}</code> | 🌍 <code>{region}</code>\nانتظر قليلاً.",
+        "summary": "✅ <b>انتهى الإنشاء</b>\n\n📦 تم إنشاء: <b>{ok}</b> من <b>{count}</b>\n🌍 السيرفر: <code>{region}</code>\n🏷️ الاسم: <code>{prefix}</code>\n↩️ النقاط المرتجعة: <b>{refund}</b>\n💎 رصيدك: <b>{pts}</b>",
+        "accounts_title": "📋 <b>الحسابات:</b>",
+        "more_in_file": "<i>العدد الكلي {n}، والباقي داخل الملف.</i>",
+        "wallet": "💎 <b>رصيدك</b>\n\nالنقاط: <b>{pts}</b>\nتكفي لـ: <b>{can_buy}</b> حساب\nرقمك (ID): <code>{uid}</code>",
+        "region_menu": "🌍 <b>اختر السيرفر:</b>",
+        "region_saved": "✅ تم حفظ السيرفر: <code>{region}</code>",
+        "ask_code": "🎟️ <b>أرسل الكود الآن:</b>",
+        "invite_msg": "🎁 <b>ادعُ أصدقاءك</b>\n\nتحصل على <b>{reward}</b> نقاط عن كل صديق يدخل من رابطك ويشترك في القنوات المطلوبة.\n\n🔗 رابطك:\n<code>{link}</code>",
+        "daily_ok": "☀️ حصلت على <b>{gift}</b> نقطة.\n💎 رصيدك الآن: <b>{pts}</b>",
+        "daily_wait": "⏳ أخذت هدية اليوم.\nارجع بعد: <b>{rem}</b>",
+        "sub_prompt": "📢 <b>اشترك في القنوات التالية، ثم اضغط «تحققت»:</b>",
+        "sub_btn": "📢 اشتراك في القناة",
+        "sub_check": "✅ تحققت من الاشتراك",
+        "sub_not_yet": "❌ لم تشترك في كل القنوات بعد.",
+        "ref_bonus_owner": "🎉 انضم صديق عبر رابطك، وحصلت على <b>{pts}</b> نقاط.",
+    },
+    "en": {
+        "banned": "🚫 You are banned from using this bot.",
+        "private_only": "Please use the bot in a private chat.",
+        "choose_lang": "🌐 <b>Choose your language:</b>",
+        "home": (
+            "✨ <b>Account Store</b>\n\n"
+            "💎 Balance: <b>{pts}</b> points\n"
+            "📦 Enough for: <b>{can_buy}</b> accounts\n"
+            "💰 Price per account: <b>{price}</b> points\n\n"
+            "⚙️ <b>Your settings</b>\n"
+            "• Name: <code>{prefix}</code>\n"
+            "• Server: <code>{region}</code>\n\n"
+            "👇 Choose a button:"
+        ),
+        "btn_wizard": "⚡ Create accounts",
+        "btn_server": "🌍 Change server",
+        "btn_shop": "🛒 Quick buy",
+        "btn_invite": "🎁 Invite a friend (+{n})",
+        "btn_daily": "☀️ Daily gift (+{n})",
+        "btn_code": "🎟️ Enter code",
+        "btn_wallet": "💎 My balance",
+        "btn_help": "❓ How to use",
+        "btn_staff": "👑 Admin panel",
+        "btn_back": "🔙 Home",
+        "btn_keep_name": "✅ Use name: {prefix}",
+        "help": (
+            "❓ <b>How to use</b>\n\n"
+            "1️⃣ Tap “Create accounts”.\n"
+            "2️⃣ Type a name, then pick how many.\n"
+            "3️⃣ Pick a server. You will receive a file with the accounts.\n\n"
+            "💎 <b>Get points:</b> daily gift, inviting friends, or a code.\n"
+            "↩️ Points for accounts that fail are refunded automatically."
+        ),
+        "step1_ask_name": "🏷️ <b>Step 1 of 3: Name</b>\n\nType a name using English letters or numbers (up to 14).\nExample: <code>VIP</code>",
+        "bad_name": "⚠️ Invalid name. Use English letters or numbers only, e.g. <code>VIP</code>.",
+        "step2_ask_count": "✅ Name: <code>{prefix}</code>\n\n🔢 <b>Step 2 of 3: How many?</b>\n\nTap a button or type a number from 1 to {max}.",
+        "bad_count": "⚠️ Type a number from 1 to {max}.",
+        "step3_ask_server": "✅ Count: <b>{count}</b>\n💰 Cost: <b>{cost}</b> points\n\n🌍 <b>Step 3 of 3: Pick a server</b>\n<i>Creation starts as soon as you choose.</i>",
+        "shop": "🛒 <b>Quick buy</b>\n\n💎 Balance: <b>{pts}</b> points\n🏷️ Name: <code>{prefix}</code>\n🌍 Server: <code>{region}</code>\n\nHow many?",
+        "btn_pack": "{n} acc. ({cost} pts)",
+        "btn_max": "Max ({n})",
+        "bad_range": "⚠️ The count must be from 1 to {max}.",
+        "no_points": "❌ <b>Not enough points</b>\n\nNeeded: <b>{cost}</b>\nBalance: <b>{pts}</b>",
+        "working": "⏳ <b>Creating {count} accounts...</b>\n\n🏷️ <code>{prefix}</code> | 🌍 <code>{region}</code>\nPlease wait.",
+        "summary": "✅ <b>Done</b>\n\n📦 Created: <b>{ok}</b> of <b>{count}</b>\n🌍 Server: <code>{region}</code>\n🏷️ Name: <code>{prefix}</code>\n↩️ Refunded points: <b>{refund}</b>\n💎 Balance: <b>{pts}</b>",
+        "accounts_title": "📋 <b>Accounts:</b>",
+        "more_in_file": "<i>{n} in total, the rest are in the file.</i>",
+        "wallet": "💎 <b>Your balance</b>\n\nPoints: <b>{pts}</b>\nEnough for: <b>{can_buy}</b> accounts\nYour ID: <code>{uid}</code>",
+        "region_menu": "🌍 <b>Pick a server:</b>",
+        "region_saved": "✅ Server saved: <code>{region}</code>",
+        "ask_code": "🎟️ <b>Send your code now:</b>",
+        "invite_msg": "🎁 <b>Invite friends</b>\n\nEarn <b>{reward}</b> points for each friend who joins with your link and subscribes to the required channels.\n\n🔗 Your link:\n<code>{link}</code>",
+        "daily_ok": "☀️ You got <b>{gift}</b> points.\n💎 Balance: <b>{pts}</b>",
+        "daily_wait": "⏳ You already took today's gift.\nCome back in: <b>{rem}</b>",
+        "sub_prompt": "📢 <b>Join these channels, then tap “Check”:</b>",
+        "sub_btn": "📢 Join channel",
+        "sub_check": "✅ Check subscription",
+        "sub_not_yet": "❌ You haven't joined all channels yet.",
+        "ref_bonus_owner": "🎉 A friend joined with your link. You earned <b>{pts}</b> points.",
+    },
+    "fr": {
+        "banned": "🚫 Vous êtes banni de ce bot.",
+        "private_only": "Utilisez le bot en conversation privée.",
+        "choose_lang": "🌐 <b>Choisissez votre langue :</b>",
+        "home": (
+            "✨ <b>Boutique de comptes</b>\n\n"
+            "💎 Solde : <b>{pts}</b> points\n"
+            "📦 Suffisant pour : <b>{can_buy}</b> comptes\n"
+            "💰 Prix par compte : <b>{price}</b> points\n\n"
+            "⚙️ <b>Vos réglages</b>\n"
+            "• Nom : <code>{prefix}</code>\n"
+            "• Serveur : <code>{region}</code>\n\n"
+            "👇 Choisissez un bouton :"
+        ),
+        "btn_wizard": "⚡ Créer des comptes",
+        "btn_server": "🌍 Changer de serveur",
+        "btn_shop": "🛒 Achat rapide",
+        "btn_invite": "🎁 Inviter un ami (+{n})",
+        "btn_daily": "☀️ Cadeau du jour (+{n})",
+        "btn_code": "🎟️ Entrer un code",
+        "btn_wallet": "💎 Mon solde",
+        "btn_help": "❓ Mode d'emploi",
+        "btn_staff": "👑 Administration",
+        "btn_back": "🔙 Accueil",
+        "btn_keep_name": "✅ Garder le nom : {prefix}",
+        "help": (
+            "❓ <b>Mode d'emploi</b>\n\n"
+            "1️⃣ Touchez « Créer des comptes ».\n"
+            "2️⃣ Tapez un nom, puis choisissez le nombre.\n"
+            "3️⃣ Choisissez le serveur. Vous recevrez un fichier avec les comptes.\n\n"
+            "💎 <b>Gagner des points :</b> cadeau du jour, parrainage ou code.\n"
+            "↩️ Les points des comptes non créés sont remboursés automatiquement."
+        ),
+        "step1_ask_name": "🏷️ <b>Étape 1 sur 3 : le nom</b>\n\nTapez un nom en lettres latines ou chiffres (14 maximum).\nExemple : <code>VIP</code>",
+        "bad_name": "⚠️ Nom non valide. Lettres latines ou chiffres uniquement, ex. <code>VIP</code>.",
+        "step2_ask_count": "✅ Nom : <code>{prefix}</code>\n\n🔢 <b>Étape 2 sur 3 : le nombre</b>\n\nTouchez un bouton ou tapez un nombre de 1 à {max}.",
+        "bad_count": "⚠️ Tapez un nombre de 1 à {max}.",
+        "step3_ask_server": "✅ Nombre : <b>{count}</b>\n💰 Coût : <b>{cost}</b> points\n\n🌍 <b>Étape 3 sur 3 : le serveur</b>\n<i>La création démarre dès votre choix.</i>",
+        "shop": "🛒 <b>Achat rapide</b>\n\n💎 Solde : <b>{pts}</b> points\n🏷️ Nom : <code>{prefix}</code>\n🌍 Serveur : <code>{region}</code>\n\nCombien ?",
+        "btn_pack": "{n} cpt ({cost} pts)",
+        "btn_max": "Maximum ({n})",
+        "bad_range": "⚠️ Le nombre doit être entre 1 et {max}.",
+        "no_points": "❌ <b>Solde insuffisant</b>\n\nNécessaire : <b>{cost}</b>\nSolde : <b>{pts}</b>",
+        "working": "⏳ <b>Création de {count} comptes...</b>\n\n🏷️ <code>{prefix}</code> | 🌍 <code>{region}</code>\nVeuillez patienter.",
+        "summary": "✅ <b>Terminé</b>\n\n📦 Créés : <b>{ok}</b> sur <b>{count}</b>\n🌍 Serveur : <code>{region}</code>\n🏷️ Nom : <code>{prefix}</code>\n↩️ Points remboursés : <b>{refund}</b>\n💎 Solde : <b>{pts}</b>",
+        "accounts_title": "📋 <b>Comptes :</b>",
+        "more_in_file": "<i>{n} au total, la suite est dans le fichier.</i>",
+        "wallet": "💎 <b>Votre solde</b>\n\nPoints : <b>{pts}</b>\nSuffisant pour : <b>{can_buy}</b> comptes\nVotre ID : <code>{uid}</code>",
+        "region_menu": "🌍 <b>Choisissez un serveur :</b>",
+        "region_saved": "✅ Serveur enregistré : <code>{region}</code>",
+        "ask_code": "🎟️ <b>Envoyez votre code :</b>",
+        "invite_msg": "🎁 <b>Invitez vos amis</b>\n\nGagnez <b>{reward}</b> points pour chaque ami qui rejoint via votre lien et s'abonne aux canaux requis.\n\n🔗 Votre lien :\n<code>{link}</code>",
+        "daily_ok": "☀️ Vous avez reçu <b>{gift}</b> points.\n💎 Solde : <b>{pts}</b>",
+        "daily_wait": "⏳ Cadeau déjà pris.\nRevenez dans : <b>{rem}</b>",
+        "sub_prompt": "📢 <b>Rejoignez ces canaux, puis touchez « Vérifier » :</b>",
+        "sub_btn": "📢 Rejoindre le canal",
+        "sub_check": "✅ Vérifier l'abonnement",
+        "sub_not_yet": "❌ Vous n'avez pas encore rejoint tous les canaux.",
+        "ref_bonus_owner": "🎉 Un ami a rejoint via votre lien. Vous gagnez <b>{pts}</b> points.",
+    },
+}
+
+
 def tr(lang: str, key: str, **fmt) -> str:
-    texts = {
-        "ar": {
-            "banned": "🚫 تم حظرك من استخدام هذا البوت.",
-            "choose_lang": "🌐 <b>اختر لغتك للمتابعة:</b>",
-            "home": (
-                "✨ <b>مولّد ومتجر الحسابات</b> ✨\n\n"
-                "💎 <b>نقاطك:</b> <b>{pts}</b> (يكفي لـ <b>{can_buy}</b> حساب)\n"
-                "💰 <b>السعر:</b> <b>{price}</b> نقطتان / حساب\n"
-                "🏷️ <b>الاسم:</b> <code>{prefix}</code> | 🌍 <b>السيرفر:</b> <code>{region}</code>\n\n"
-                "<i>الناقص يرجع لنقاطك تلقائياً.</i>"
-            ),
-            "btn_wizard": "⚡ بدء توليد الحسابات (خطوة بخطوة)",
-            "btn_server": "🌍 اختر السيرفر",
-            "btn_shop": "🛒 كميات جاهزة",
-            "btn_invite": "🎁 دعوة صديق (+4ن)",
-            "btn_daily": "☀️ هدية يومية (+2ن)",
-            "btn_code": "🎟️ شحن كود",
-            "btn_wallet": "💎 نقاطي",
-            "btn_staff": "👑 الإدارة (كود + شحن + حظر + قنوات)",
-            "btn_back": "🔙 الرئيسية",
-            "step1_ask_name": "🏷️ <b>الخطوة 1/3: أرسل الآن اسم الحساب الذي تريده:</b>\n<i>مثال:</i> <code>VIP</code>",
-            "step2_ask_count": "✅ تم ضبط الاسم: <code>{prefix}</code>\n\n🔢 <b>الخطوة 2/3: اختر عدد الحسابات أو أرسل رقماً (1 - 1000):</b>",
-            "step3_ask_server": "✅ تم اختيار العدد: <b>{count}</b> حساب (<b>{cost}</b> نقطة)\n\n🌍 <b>الخطوة 3/3: اختر السيرفر وسيبدأ التوليد فوراً:</b>",
-            "invite_msg": (
-                "🎁 <b>شارك رابط الدعوة واحصل على +{reward} نقاط مجانية</b> عن كل شخص يدخل ويشترك في القنوات!\n\n"
-                "🔗 رابطك:\n<code>{link}</code>"
-            ),
-            "daily_ok": "☀️ تم استلام هديتك اليومية <b>+{gift}</b> نقاط! رصيدك الآن: <b>{pts}</b>",
-            "daily_wait": "⏳ لقد استلمت الهدية اليومية بالفعل. عُد بعد: <b>{rem}</b>",
-            "sub_prompt": "📢 <b>يجب الاشتراك في القنوات التالية أولاً لمتابعة استخدام البوت وحساب الإحالة:</b>",
-            "sub_btn": "📢 اشتراك في القناة",
-            "sub_check": "✅ تحققت من الاشتراك",
-            "sub_not_yet": "❌ لم تكمل الاشتراك في جميع القنوات بعد.",
-            "ref_bonus_owner": "🎉 انضم صديق عبر رابطك وأكمل الشروط! تم إضافتك <b>+{pts}</b> نقاط.",
-        },
-        "en": {
-            "banned": "🚫 You are banned from using this bot.",
-            "choose_lang": "🌐 <b>Choose your language to continue:</b>",
-            "home": (
-                "✨ <b>Account Generator & Store</b> ✨\n\n"
-                "💎 <b>Points:</b> <b>{pts}</b> (up to <b>{can_buy}</b> accounts)\n"
-                "💰 <b>Price:</b> <b>{price}</b> pts / account\n"
-                "🏷️ <b>Name:</b> <code>{prefix}</code> | 🌍 <b>Server:</b> <code>{region}</code>\n\n"
-                "<i>Unfulfilled accounts are automatically refunded.</i>"
-            ),
-            "btn_wizard": "⚡ Generate Accounts (Step by Step)",
-            "btn_server": "🌍 Select Server",
-            "btn_shop": "🛒 Quick Packs",
-            "btn_invite": "🎁 Invite Friend (+4 pts)",
-            "btn_daily": "☀️ Daily Gift (+2 pts)",
-            "btn_code": "🎟️ Redeem Code",
-            "btn_wallet": "💎 My Points",
-            "btn_staff": "👑 Staff Panel",
-            "btn_back": "🔙 Home",
-            "step1_ask_name": "🏷️ <b>Step 1/3: Send the account name you want:</b>\n<i>Example:</i> <code>VIP</code>",
-            "step2_ask_count": "✅ Name set: <code>{prefix}</code>\n\n🔢 <b>Step 2/3: Choose account count or type a number (1 - 1000):</b>",
-            "step3_ask_server": "✅ Count selected: <b>{count}</b> accounts (<b>{cost}</b> pts)\n\n🌍 <b>Step 3/3: Pick a server to start generating immediately:</b>",
-            "invite_msg": (
-                "🎁 <b>Share your invite link and earn +{reward} free points</b> when a referred user joins & subscribes to required channels!\n\n"
-                "🔗 Your link:\n<code>{link}</code>"
-            ),
-            "daily_ok": "☀️ Daily gift claimed: <b>+{gift}</b> points! Balance: <b>{pts}</b>",
-            "daily_wait": "⏳ Daily gift already claimed. Come back in: <b>{rem}</b>",
-            "sub_prompt": "📢 <b>Please join the required channels first to use the bot and complete referral credit:</b>",
-            "sub_btn": "📢 Join Channel",
-            "sub_check": "✅ Check Subscription",
-            "sub_not_yet": "❌ You haven't joined all required channels yet.",
-            "ref_bonus_owner": "🎉 Your referral joined & completed requirements! You earned <b>+{pts}</b> points.",
-        },
-        "fr": {
-            "banned": "🚫 Vous êtes banni de ce bot.",
-            "choose_lang": "🌐 <b>Choisissez votre langue pour continuer :</b>",
-            "home": (
-                "✨ <b>Générateur & Boutique de Comptes</b> ✨\n\n"
-                "💎 <b>Points :</b> <b>{pts}</b> (jusqu'à <b>{can_buy}</b> comptes)\n"
-                "💰 <b>Prix :</b> <b>{price}</b> pts / compte\n"
-                "🏷️ <b>Nom :</b> <code>{prefix}</code> | 🌍 <b>Serveur :</b> <code>{region}</code>\n\n"
-                "<i>Les comptes non générés sont remboursés automatiquement.</i>"
-            ),
-            "btn_wizard": "⚡ Générer des comptes (Étape par étape)",
-            "btn_server": "🌍 Choisir Serveur",
-            "btn_shop": "🛒 Packs rapides",
-            "btn_invite": "🎁 Parrainage (+4 pts)",
-            "btn_daily": "☀️ Cadeau jour (+2 pts)",
-            "btn_code": "🎟️ Code promo",
-            "btn_wallet": "💎 Mes points",
-            "btn_staff": "👑 Panneau Admin",
-            "btn_back": "🔙 Accueil",
-            "step1_ask_name": "🏷️ <b>Étape 1/3 : Envoyez le nom souhaité pour les comptes :</b>\n<i>Exemple :</i> <code>VIP</code>",
-            "step2_ask_count": "✅ Nom défini : <code>{prefix}</code>\n\n🔢 <b>Étape 2/3 : Choisissez le nombre ou tapez un chiffre (1 - 1000) :</b>",
-            "step3_ask_server": "✅ Nombre choisi : <b>{count}</b> comptes (<b>{cost}</b> pts)\n\n🌍 <b>Étape 3/3 : Choisissez le serveur pour lancer la génération :</b>",
-            "invite_msg": (
-                "🎁 <b>Partagez votre lien et gagnez +{reward} points gratuits</b> lorsqu'un filleul rejoint et s'abonne aux canaux requis !\n\n"
-                "🔗 Votre lien :\n<code>{link}</code>"
-            ),
-            "daily_ok": "☀️ Cadeau quotidien reçu : <b>+{gift}</b> points ! Solde : <b>{pts}</b>",
-            "daily_wait": "⏳ Cadeau déjà pris aujourd'hui. Revenez dans : <b>{rem}</b>",
-            "sub_prompt": "📢 <b>Veuillez rejoindre les canaux obligatoires pour utiliser le bot et valider le parrainage :</b>",
-            "sub_btn": "📢 Rejoindre le canal",
-            "sub_check": "✅ Vérifier l'abonnement",
-            "sub_not_yet": "❌ Vous n'avez pas encore rejoint tous les canaux.",
-            "ref_bonus_owner": "🎉 Votre filleul a validé les conditions ! Vous avez gagné <b>+{pts}</b> points.",
-        },
-    }
-    lang_map = texts.get(lang, texts["ar"])
-    template = lang_map.get(key, texts["ar"].get(key, ""))
+    lang_map = TEXTS.get(lang, TEXTS["ar"])
+    template = lang_map.get(key, TEXTS["ar"].get(key, ""))
     return template.format(**fmt) if fmt else template
+
+
+def redeem_message(lang: str, ok: bool, msg: str) -> str:
+    """ترجمة رسائل store_db (العربية) بدون تعديل ذلك الملف."""
+    if lang == "ar":
+        return msg
+    if ok:
+        found = re.search(r"\+(\d+)", msg)
+        n = found.group(1) if found else ""
+        return f"+{n} points added!" if lang == "en" else f"+{n} points ajoutés !"
+    known = {
+        "يرجى إرسال كود صالح.": ("Please send a valid code.", "Envoyez un code valide."),
+        "الكود غير صحيح أو غير مفعل.": ("Wrong or inactive code.", "Code incorrect ou inactif."),
+        "تم استهلاك هذا الكود بالكامل.": ("This code is used up.", "Ce code est épuisé."),
+        "لقد استخدمت هذا الكود من قبل.": ("You already used this code.", "Vous avez déjà utilisé ce code."),
+    }
+    pair = known.get(msg)
+    return pair[0 if lang == "en" else 1] if pair else msg
 
 
 def language_keyboard() -> InlineKeyboardMarkup:
@@ -196,16 +306,19 @@ def main_keyboard(user_id: int) -> InlineKeyboardMarkup:
             colored_btn(tr(lang, "btn_wizard"), callback_data="wiz_start"),
         ],
         [
-            colored_btn(tr(lang, "btn_server"), callback_data="region_menu"),
             colored_btn(tr(lang, "btn_shop"), callback_data="shop_menu"),
+            colored_btn(tr(lang, "btn_server"), callback_data="region_menu"),
         ],
         [
-            colored_btn(tr(lang, "btn_invite"), callback_data="invite_menu"),
-            colored_btn(tr(lang, "btn_daily"), callback_data="daily_gift"),
-        ],
-        [
-            colored_btn(tr(lang, "btn_code"), callback_data="redeem_prompt"),
             colored_btn(tr(lang, "btn_wallet"), callback_data="my_wallet"),
+            colored_btn(tr(lang, "btn_code"), callback_data="redeem_prompt"),
+        ],
+        [
+            colored_btn(tr(lang, "btn_daily", n=db.DAILY_GIFT_POINTS), callback_data="daily_gift"),
+            colored_btn(tr(lang, "btn_invite", n=db.REFERRAL_REWARD_POINTS), callback_data="invite_menu"),
+        ],
+        [
+            colored_btn(tr(lang, "btn_help"), callback_data="help_menu"),
         ],
     ]
     if is_staff(user_id):
@@ -246,29 +359,21 @@ def wizard_server_keyboard(user_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
+def back_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), callback_data="home")]])
+
+
 def shop_keyboard(user_id: int) -> InlineKeyboardMarkup:
     lang = db.get_user_language(user_id)
-    pts = db.get_points(user_id)
-    max_can_buy = min(db.MAX_BATCH_ACCOUNTS, pts // db.POINTS_PER_ACCOUNT)
-    return InlineKeyboardMarkup([
-        [
-            colored_btn("1 (2ن)", callback_data="buy_1"),
-            colored_btn("5 (10ن)", callback_data="buy_5"),
-            colored_btn("10 (20ن)", callback_data="buy_10"),
-        ],
-        [
-            colored_btn("25 (50ن)", callback_data="buy_25"),
-            colored_btn("50 (100ن)", callback_data="buy_50"),
-            colored_btn(f"{max_can_buy}", callback_data="buy_max"),
-        ],
-        [
-            colored_btn(tr(lang, "btn_wizard"), callback_data="wiz_start"),
-            colored_btn(tr(lang, "btn_server"), callback_data="region_menu"),
-        ],
-        [
-            colored_btn(tr(lang, "btn_back"), callback_data="home"),
-        ],
-    ])
+    max_can_buy = min(db.MAX_BATCH_ACCOUNTS, db.get_points(user_id) // db.POINTS_PER_ACCOUNT)
+    packs = [
+        colored_btn(tr(lang, "btn_pack", n=n, cost=n * db.POINTS_PER_ACCOUNT), callback_data=f"buy_{n}")
+        for n in (1, 5, 10, 25, 50)
+    ]
+    packs.append(colored_btn(tr(lang, "btn_max", n=max_can_buy), callback_data="buy_max"))
+    rows = [packs[i:i + 2] for i in range(0, len(packs), 2)]
+    rows.append([colored_btn(tr(lang, "btn_back"), callback_data="home")])
+    return InlineKeyboardMarkup(rows)
 
 
 def region_keyboard(user_id: int) -> InlineKeyboardMarkup:
@@ -286,25 +391,25 @@ def region_keyboard(user_id: int) -> InlineKeyboardMarkup:
 def owner_keyboard(user_id: int) -> InlineKeyboardMarkup:
     rows = [
         [
-            colored_btn("🎟️ كود (نقاط + أشخاص)", callback_data="owner_make_code"),
-            colored_btn("➕ شحن عبر ID", callback_data="owner_add_pts"),
+            colored_btn("🎟️ إنشاء كود", callback_data="owner_make_code"),
+            colored_btn("➕ شحن نقاط", callback_data="owner_add_pts"),
         ],
         [
-            colored_btn("📢 إضافة قناة إجبارية", callback_data="owner_add_ch"),
-            colored_btn("🗑️ حذف قناة إجبارية", callback_data="owner_del_ch"),
+            colored_btn("📢 إضافة قناة", callback_data="owner_add_ch"),
+            colored_btn("🗑️ حذف قناة", callback_data="owner_del_ch"),
         ],
         [
-            colored_btn("🚫 حظر شخص (ID)", callback_data="owner_ban_user"),
-            colored_btn("✅ فك حظر (ID)", callback_data="owner_unban_user"),
+            colored_btn("🚫 حظر مستخدم", callback_data="owner_ban_user"),
+            colored_btn("✅ فك الحظر", callback_data="owner_unban_user"),
         ],
     ]
     if is_owner(user_id):
         rows.append([
-            colored_btn("👮 إضافة مشرف (ID)", callback_data="owner_add_admin"),
-            colored_btn("➖ إزالة مشرف (ID)", callback_data="owner_del_admin"),
+            colored_btn("👮 إضافة مشرف", callback_data="owner_add_admin"),
+            colored_btn("➖ إزالة مشرف", callback_data="owner_del_admin"),
         ])
     rows.append([
-        colored_btn("📋 الإحصائيات والمشرفون", callback_data="owner_stats"),
+        colored_btn("📊 الإحصائيات", callback_data="owner_stats"),
         colored_btn("🔙 الرئيسية", callback_data="home"),
     ])
     return InlineKeyboardMarkup(rows)
@@ -478,6 +583,26 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not await enforce_access_and_referral(update, context):
+        return
+    context.user_data.pop("awaiting", None)
+    context.user_data.pop("wiz", None)
+    lang = db.get_user_language(update.effective_user.id)
+    await safe_reply_html(update, tr(lang, "help"), reply_markup=back_keyboard(lang))
+
+
+async def setup_commands(app):
+    """قائمة الأوامر تظهر في المحادثات الخاصة فقط."""
+    try:
+        await app.bot.set_my_commands(
+            [BotCommand("start", "الرئيسية"), BotCommand("help", "طريقة الاستخدام")],
+            scope=BotCommandScopeAllPrivateChats(),
+        )
+    except TelegramError:
+        logging.warning("Could not set bot commands.")
+
+
 def _generate_resilient_batch(count: int, region: str, prefix: str) -> list[dict]:
     results: list[dict] = []
     seen_uids: set[str] = set()
@@ -539,7 +664,7 @@ async def execute_order(
     region = db.set_user_region(uid, region_override) if region_override else u["region"]
 
     if count < 1 or count > db.MAX_BATCH_ACCOUNTS:
-        await safe_edit_html(status_msg, f"⚠️ 1 .. {db.MAX_BATCH_ACCOUNTS}", reply_markup=shop_keyboard(uid))
+        await safe_edit_html(status_msg, tr(db.get_user_language(uid), "bad_range", max=db.MAX_BATCH_ACCOUNTS), reply_markup=shop_keyboard(uid))
         return
 
     total_cost = count * db.POINTS_PER_ACCOUNT
@@ -547,12 +672,13 @@ async def execute_order(
     if not ok:
         await safe_edit_html(
             status_msg,
-            f"❌ <b>{total_cost}</b> / <b>{rem_after_charge}</b>",
+            tr(db.get_user_language(uid), "no_points", cost=total_cost, pts=rem_after_charge),
             reply_markup=shop_keyboard(uid),
         )
         return
 
-    await safe_edit_html(status_msg, f"⚙️ <b>{count}</b> (<code>{prefix}</code> | <code>{region}</code>)...")
+    lang = db.get_user_language(uid)
+    await safe_edit_html(status_msg, tr(lang, "working", count=count, prefix=prefix, region=region))
 
     loop = asyncio.get_running_loop()
     generated = await loop.run_in_executor(
@@ -565,10 +691,10 @@ async def execute_order(
     refund_amount = failed_count * db.POINTS_PER_ACCOUNT
     final_pts = db.refund_points(uid, refund_amount, f"refund_failed:{failed_count}") if refund_amount > 0 else db.get_points(uid)
 
-    summary = (
-        f"✅ <b>{success_count}</b> / <b>{count}</b>\n"
-        f"🌍 <code>{region}</code> | 🏷️ <code>{prefix}</code>\n"
-        f"↩️ <b>{refund_amount}</b> | 💎 <b>{final_pts}</b>"
+    summary = tr(
+        lang, "summary",
+        ok=success_count, count=count, region=region, prefix=prefix,
+        refund=refund_amount, pts=final_pts,
     )
     await safe_edit_html(status_msg, summary, reply_markup=main_keyboard(uid))
 
@@ -583,9 +709,9 @@ async def execute_order(
         bio.name = f"{prefix}_{region}_{success_count}.txt"
 
         preview_lines = lines[:15]
-        preview_text = "📋 <b>Accounts:</b>\n\n<code>" + "\n".join(preview_lines) + "</code>"
+        preview_text = tr(lang, "accounts_title") + "\n\n<code>" + "\n\n".join(html.escape(x) for x in preview_lines) + "</code>"
         if len(lines) > 15:
-            preview_text += f"\n\n<i>({len(lines)})</i>"
+            preview_text += "\n\n" + tr(lang, "more_in_file", n=len(lines))
 
         await context.bot.send_document(
             chat_id=uid,
@@ -602,6 +728,15 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = query.data or ""
     user = query.from_user
     uid = user.id
+
+    # لا يعمل البوت في المجموعات أو القنوات
+    chat = update.effective_chat
+    if not chat or chat.type != ChatType.PRIVATE:
+        try:
+            await query.answer(tr(db.get_user_language(uid), "private_only"), show_alert=True)
+        except TelegramError:
+            pass
+        return
     db.ensure_user(uid, user.username or "", user.full_name or "")
 
     if not is_protected_staff(uid) and db.is_user_banned(uid):
@@ -664,13 +799,32 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    if data == "help_menu":
+        await safe_edit_html(query, tr(lang, "help"), reply_markup=back_keyboard(lang))
+        return
+
     if data == "wiz_start":
         context.user_data["wiz"] = {}
         context.user_data["awaiting"] = "wiz_name"
+        saved = db.ensure_user(uid)["custom_prefix"]
         await safe_edit_html(
             query,
             tr(lang, "step1_ask_name"),
-            reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), callback_data="home")]]),
+            reply_markup=InlineKeyboardMarkup([
+                [colored_btn(tr(lang, "btn_keep_name", prefix=saved), callback_data="wiz_keep")],
+                [colored_btn(tr(lang, "btn_back"), callback_data="home")],
+            ]),
+        )
+        return
+
+    if data == "wiz_keep":
+        saved = db.ensure_user(uid)["custom_prefix"]
+        context.user_data["wiz"] = {"prefix": saved}
+        context.user_data["awaiting"] = "wiz_count_text"
+        await safe_edit_html(
+            query,
+            tr(lang, "step2_ask_count", prefix=saved, max=db.MAX_BATCH_ACCOUNTS),
+            reply_markup=wizard_count_keyboard(uid),
         )
         return
 
@@ -692,7 +846,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         srv = data.replace("wiz_srv_", "", 1)
         wiz = context.user_data.get("wiz", {})
         prefix_val = wiz.get("prefix")
-        count_val = int(wiz.get("count", 1))
+        if "count" not in wiz:
+            await safe_edit_html(query, await render_home_text(uid, user.full_name or ""), reply_markup=main_keyboard(uid))
+            return
+        count_val = int(wiz["count"])
         context.user_data.pop("wiz", None)
         context.user_data.pop("awaiting", None)
         await execute_order(
@@ -738,7 +895,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         pts = db.get_points(uid)
         await safe_edit_html(
             query,
-            f"💎 <b>{pts}</b> ({pts // db.POINTS_PER_ACCOUNT})\n🆔 <code>{uid}</code>",
+            tr(lang, "wallet", pts=pts, can_buy=pts // db.POINTS_PER_ACCOUNT, uid=uid),
             reply_markup=main_keyboard(uid),
         )
         return
@@ -748,7 +905,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         u = db.ensure_user(uid)
         await safe_edit_html(
             query,
-            f"🛒 💎 <b>{pts}</b> | 🌍 <code>{u['region']}</code> | 🏷️ <code>{u['custom_prefix']}</code>",
+            tr(lang, "shop", pts=pts, region=u["region"], prefix=u["custom_prefix"]),
             reply_markup=shop_keyboard(uid),
         )
         return
@@ -758,7 +915,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if part == "max":
             qty = min(db.MAX_BATCH_ACCOUNTS, db.get_points(uid) // db.POINTS_PER_ACCOUNT)
             if qty <= 0:
-                await safe_edit_html(query, "❌ 0", reply_markup=shop_keyboard(uid))
+                await safe_edit_html(query, tr(lang, "no_points", cost=db.POINTS_PER_ACCOUNT, pts=db.get_points(uid)), reply_markup=shop_keyboard(uid))
                 return
         else:
             qty = int(part)
@@ -766,7 +923,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if data == "region_menu":
-        await safe_edit_html(query, "🌍", reply_markup=region_keyboard(uid))
+        await safe_edit_html(query, tr(lang, "region_menu"), reply_markup=region_keyboard(uid))
         return
 
     if data.startswith("reg_"):
@@ -774,7 +931,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         saved_reg = db.set_user_region(uid, reg)
         await safe_edit_html(
             query,
-            f"✅ <code>{saved_reg}</code>",
+            tr(lang, "region_saved", region=saved_reg),
             reply_markup=main_keyboard(uid),
         )
         return
@@ -783,7 +940,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "redeem_code"
         await safe_edit_html(
             query,
-            "🎟️",
+            tr(lang, "ask_code"),
             reply_markup=InlineKeyboardMarkup([[colored_btn(tr(lang, "btn_back"), callback_data="home")]]),
         )
         return
@@ -791,7 +948,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "owner_menu":
         if not is_staff(uid):
             return
-        await safe_edit_html(query, "👑", reply_markup=owner_keyboard(uid))
+        context.user_data.pop("awaiting", None)  # زر الرجوع يلغي الطلب السابق
+        await safe_edit_html(query, "👑 <b>لوحة الإدارة</b>\n\nاختر العملية:", reply_markup=owner_keyboard(uid))
         return
 
     if data == "owner_make_code":
@@ -800,7 +958,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_make_code"
         await safe_edit_html(
             query,
-            "🎟️ <code>20 5</code>",
+            "🎟️ <b>إنشاء كود</b>\n\nأرسل: عدد النقاط ثم عدد الأشخاص\nمثال: <code>20 5</code>\n(يمكنك إضافة اسم للكود: <code>20 5 GIFT</code>)",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -811,7 +969,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_add_pts"
         await safe_edit_html(
             query,
-            "➕ <code>123456789 40</code>",
+            "➕ <b>شحن نقاط</b>\n\nأرسل: ID المستخدم ثم عدد النقاط\nمثال: <code>123456789 40</code>",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -822,7 +980,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_add_ch"
         await safe_edit_html(
             query,
-            "📢 <code>@channel</code> أو <code>https://t.me/channel</code> أو <code>-100...</code>",
+            "📢 <b>إضافة قناة إجبارية</b>\n\nأرسل معرف القناة أو رابطها أو رقمها:\n<code>@channel</code>\n<code>https://t.me/channel</code>\n<code>-100...</code>",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -835,7 +993,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ch_list = "\n".join(f"• <code>{c}</code>" for c in chs) or "—"
         await safe_edit_html(
             query,
-            f"🗑️ <code>@channel</code>\n{ch_list}",
+            f"🗑️ <b>حذف قناة</b>\n\nأرسل معرف القناة التي تريد حذفها.\n\nالقنوات الحالية:\n{ch_list}",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -846,7 +1004,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_ban_user"
         await safe_edit_html(
             query,
-            "🚫 <code>123456789</code>",
+            "🚫 <b>حظر مستخدم</b>\n\nأرسل ID المستخدم.",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -857,7 +1015,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_unban_user"
         await safe_edit_html(
             query,
-            "✅ <code>123456789</code>",
+            "✅ <b>فك الحظر</b>\n\nأرسل ID المستخدم.",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -868,7 +1026,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting"] = "owner_add_admin"
         await safe_edit_html(
             query,
-            "👮 <code>123456789</code>",
+            "👮 <b>إضافة مشرف</b>\n\nأرسل ID المستخدم.",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -881,7 +1039,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         adm_txt = "\n".join(f"• <code>{a}</code>" for a in admins) or "—"
         await safe_edit_html(
             query,
-            f"➖ <code>123456789</code>\n{adm_txt}",
+            f"➖ <b>إزالة مشرف</b>\n\nأرسل ID المشرف.\n\nالمشرفون:\n{adm_txt}",
             reply_markup=InlineKeyboardMarkup([[colored_btn("🔙", callback_data="owner_menu")]]),
         )
         return
@@ -896,7 +1054,15 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         adm_txt = ", ".join(f"<code>{a}</code>" for a in admins) or "—"
         await safe_edit_html(
             query,
-            f"📊 👥 <b>{st['users']}</b> | 💎 <b>{st['total_points']}</b> | 🎟️ <b>{st['active_codes']}</b> | 🚫 <b>{st['banned']}</b> | 📢 <b>{st['channels']}</b> | 👮 <b>{st['admins']}</b>\n👮 المشرفون: {adm_txt}\n{chs_txt}",
+            "📊 <b>الإحصائيات</b>\n\n"
+            f"👥 المستخدمون: <b>{st['users']}</b>\n"
+            f"💎 مجموع النقاط: <b>{st['total_points']}</b>\n"
+            f"🎟️ الأكواد المفعلة: <b>{st['active_codes']}</b>\n"
+            f"🚫 المحظورون: <b>{st['banned']}</b>\n"
+            f"📢 القنوات: <b>{st['channels']}</b>\n"
+            f"👮 المشرفون: <b>{st['admins']}</b>\n\n"
+            f"<b>قائمة المشرفين:</b> {adm_txt}\n"
+            f"<b>قائمة القنوات:</b>\n{chs_txt}",
             reply_markup=owner_keyboard(uid),
         )
         return
@@ -915,43 +1081,51 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     awaiting = context.user_data.get("awaiting")
 
     if awaiting == "wiz_name":
+        if not re.search(r"[A-Za-z0-9_-]", txt):
+            await safe_reply_html(update, tr(lang, "bad_name"), reply_markup=back_keyboard(lang))
+            return
         saved_prefix = db.set_user_prefix(uid, txt)
         context.user_data["wiz"] = {"prefix": saved_prefix}
         context.user_data["awaiting"] = "wiz_count_text"
         await safe_reply_html(
             update,
-            tr(lang, "step2_ask_count", prefix=saved_prefix),
+            tr(lang, "step2_ask_count", prefix=saved_prefix, max=db.MAX_BATCH_ACCOUNTS),
             reply_markup=wizard_count_keyboard(uid),
         )
         return
 
-    if awaiting == "wiz_count_text" and txt.isdigit():
-        count = int(txt)
-        if 1 <= count <= db.MAX_BATCH_ACCOUNTS:
-            wiz = context.user_data.get("wiz", {})
-            wiz["count"] = count
-            context.user_data["wiz"] = wiz
-            context.user_data.pop("awaiting", None)
-            cost = count * db.POINTS_PER_ACCOUNT
+    if awaiting == "wiz_count_text":
+        if not txt.isdecimal() or not 1 <= int(txt) <= db.MAX_BATCH_ACCOUNTS:
             await safe_reply_html(
                 update,
-                tr(lang, "step3_ask_server", count=count, cost=cost),
-                reply_markup=wizard_server_keyboard(uid),
+                tr(lang, "bad_count", max=db.MAX_BATCH_ACCOUNTS),
+                reply_markup=wizard_count_keyboard(uid),
             )
             return
+        count = int(txt)
+        wiz = context.user_data.get("wiz", {})
+        wiz["count"] = count
+        context.user_data["wiz"] = wiz
+        context.user_data.pop("awaiting", None)
+        await safe_reply_html(
+            update,
+            tr(lang, "step3_ask_server", count=count, cost=count * db.POINTS_PER_ACCOUNT),
+            reply_markup=wizard_server_keyboard(uid),
+        )
+        return
 
     if awaiting == "redeem_code":
         context.user_data.pop("awaiting", None)
         ok, msg, new_pts = db.redeem_point_code(uid, txt)
         icon = "✅" if ok else "❌"
-        await safe_reply_html(update, f"{icon} {msg} | 💎 <b>{new_pts}</b>", reply_markup=main_keyboard(uid))
+        await safe_reply_html(update, f"{icon} {redeem_message(lang, ok, msg)}" + (f"\n💎 <b>{new_pts}</b>" if ok else ""), reply_markup=main_keyboard(uid))
         return
 
     if awaiting == "owner_make_code" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         parts = txt.split()
         if len(parts) < 2 or not parts[0].isdigit() or not parts[1].isdigit():
-            await safe_reply_html(update, "❌ <code>20 5</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ صيغة خاطئة. مثال: <code>20 5</code>", reply_markup=owner_keyboard(uid))
             return
         pts = int(parts[0])
         uses = int(parts[1])
@@ -960,7 +1134,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if ok:
             await safe_reply_html(
                 update,
-                f"✅ <code>{res_code}</code> | 💎 <b>{pts}</b> | 👥 <b>{uses}</b>",
+                f"✅ <b>تم إنشاء الكود</b>\n\n🎟️ <code>{res_code}</code>\n💎 النقاط: <b>{pts}</b>\n👥 عدد الأشخاص: <b>{uses}</b>",
                 reply_markup=owner_keyboard(uid),
             )
         else:
@@ -971,7 +1145,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("awaiting", None)
         parts = txt.split()
         if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
-            await safe_reply_html(update, "❌ <code>123456789 40</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ صيغة خاطئة. مثال: <code>123456789 40</code>", reply_markup=owner_keyboard(uid))
             return
         target_id = int(parts[0])
         add_amt = int(parts[1])
@@ -979,72 +1153,72 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if ok:
             await safe_reply_html(
                 update,
-                f"✅ <b>+{add_amt}</b> -> <code>{target_id}</code> (<b>{total_user_pts}</b>)",
+                f"✅ تمت إضافة <b>{add_amt}</b> نقطة إلى <code>{target_id}</code>\nرصيده الآن: <b>{total_user_pts}</b>",
                 reply_markup=owner_keyboard(uid),
             )
         else:
-            await safe_reply_html(update, "❌", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ لم تتم الإضافة. العدد يجب أن يكون أكبر من صفر.", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_ch" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         ok, val = db.add_required_channel(txt)
         if ok:
-            await safe_reply_html(update, f"✅ <code>{val}</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, f"✅ تمت إضافة القناة: <code>{val}</code>", reply_markup=owner_keyboard(uid))
         else:
-            await safe_reply_html(update, f"❌ {val}", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ هذه القناة مضافة مسبقاً." if val == "exists" else "❌ معرف القناة غير صالح.", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_del_ch" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         ok = db.remove_required_channel(txt)
-        await safe_reply_html(update, "✅" if ok else "❌", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, "✅ تم حذف القناة." if ok else "❌ القناة غير موجودة.", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_ban_user" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         if is_protected_staff(target_id):
-            await safe_reply_html(update, "⚠️", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "⚠️ لا يمكن حظر المالك أو المشرفين.", reply_markup=owner_keyboard(uid))
             return
         db.set_user_ban(target_id, True)
-        await safe_reply_html(update, f"🚫 <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"🚫 تم حظر <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_unban_user" and is_staff(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         db.set_user_ban(target_id, False)
-        await safe_reply_html(update, f"✅ <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"✅ تم فك الحظر عن <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_add_admin" and is_owner(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         if is_owner(target_id):
-            await safe_reply_html(update, "⚠️", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "⚠️ هذا هو المالك نفسه.", reply_markup=owner_keyboard(uid))
             return
         db.add_admin(target_id, uid)
-        await safe_reply_html(update, f"👮 <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, f"👮 تمت إضافة المشرف <code>{target_id}</code>", reply_markup=owner_keyboard(uid))
         return
 
     if awaiting == "owner_del_admin" and is_owner(uid):
         context.user_data.pop("awaiting", None)
         if not txt.isdigit():
-            await safe_reply_html(update, "❌ <code>123456789</code>", reply_markup=owner_keyboard(uid))
+            await safe_reply_html(update, "❌ أرسل ID صحيحاً (أرقام فقط).", reply_markup=owner_keyboard(uid))
             return
         target_id = int(txt)
         ok = db.remove_admin(target_id)
-        await safe_reply_html(update, "✅" if ok else "❌", reply_markup=owner_keyboard(uid))
+        await safe_reply_html(update, "✅ تمت إزالة المشرف." if ok else "❌ هذا المستخدم ليس مشرفاً.", reply_markup=owner_keyboard(uid))
         return
 
     await safe_reply_html(
@@ -1064,10 +1238,11 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
 if __name__ == "__main__":
     if not TELEGRAM_BOT_TOKEN:
         raise RuntimeError("يرجى ضبط متغير البيئة TELEGRAM_BOT_TOKEN قبل التشغيل.")
-    app = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).build()
-    app.add_handler(CommandHandler("start", cmd_start))
+    app = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).post_init(setup_commands).build()
+    app.add_handler(CommandHandler("start", cmd_start, filters=filters.ChatType.PRIVATE))
+    app.add_handler(CommandHandler("help", cmd_help, filters=filters.ChatType.PRIVATE))
     app.add_handler(CallbackQueryHandler(on_callback))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
     print("🚀 بوت المتجر وتوليد الحسابات يعمل الآن...")
     app.run_polling(drop_pending_updates=True)
