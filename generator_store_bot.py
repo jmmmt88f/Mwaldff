@@ -77,9 +77,11 @@ def is_protected_staff(user_id: int) -> bool:
 
 
 def colored_btn(text: str, callback_data: str = None, url: str = None, style: str = "primary") -> InlineKeyboardButton:
+    # الألوان: primary أزرق، success أخضر، danger أحمر
+    extra = {"style": style}
     if url is not None:
-        return InlineKeyboardButton(text=text, url=url)
-    return InlineKeyboardButton(text=text, callback_data=(callback_data or "home")[:64])
+        return InlineKeyboardButton(text=text, url=url, api_kwargs=extra)
+    return InlineKeyboardButton(text=text, callback_data=(callback_data or "home")[:64], api_kwargs=extra)
 
 
 def rank_line(total: int) -> str:
