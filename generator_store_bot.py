@@ -62,7 +62,6 @@ STORE_NAME = os.environ.get("STORE_NAME", "").strip() or "Nova Store"
 BUY_URL = os.environ.get("BUY_URL", "").strip()  # رابط شراء النقاط (اختياري)
 
 # توليد واحد في كل مرة، وباقي البوت يبقى يستجيب
-GENERATION_LOCK = asyncio.Lock()
 
 # المستويات: (الحد الأدنى من الحسابات، الشارة)
 RANKS = [(0, "🥉 Bronze"), (50, "🥈 Silver"), (250, "🥇 Gold"), (1000, "💎 Diamond")]
@@ -705,7 +704,6 @@ async def execute_order(
     await safe_edit_html(status_msg, tr(lang, "working", count=count, prefix=prefix, region=region))
 
     loop = asyncio.get_running_loop()
-    async with GENERATION_LOCK:
         generated = await loop.run_in_executor(
             None,
             lambda: _generate_resilient_batch(count=count, region=region, prefix=prefix),
@@ -877,13 +875,15 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         count_val = int(wiz["count"])
         context.user_data.pop("wiz", None)
         context.user_data.pop("awaiting", None)
-        await execute_order(
-            update,
-            context,
-            count_val,
-            query,
-            prefix_override=prefix_val,
-            region_override=srv,
+        asyncio.create_task(
+            execute_order(
+                update,
+                context,
+                count_val,
+                query,
+                prefix_override=prefix_val,
+                region_override=srv,
+            )
         )
         return
 
@@ -971,7 +971,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
         else:
             qty = int(part)
-        await execute_order(update, context, qty, query)
+        asyncio.create_task(execute_order(update, context, qty, query))
         return
 
     if data == "region_menu":
