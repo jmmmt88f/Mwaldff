@@ -788,7 +788,12 @@ async def execute_order(
                 + (f" (وتم إرجاع <b>{refund_amount}</b> نقطة للباقي غير المولّد).\n" if failed_count > 0 else ".\n")
                 + "اختر كيف تريد استلام الحسابات:"
             )
-        await safe_reply_html(update, ask_fmt, reply_markup=_format_keyboard(delivery_key, lang))
+        await context.bot.send_message(
+            chat_id=uid,
+            text=ask_fmt,
+            parse_mode="HTML",
+            reply_markup=_format_keyboard(delivery_key, lang),
+        )
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
