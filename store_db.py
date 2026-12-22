@@ -504,3 +504,83 @@ def store_stats() -> dict:
 
 
 init_store_db()
+
+
+# =====================================================
+#  إضافات: عجلة الحظ، الأيام المتتالية، المتصدرون
+#  (تعتمد على جدول ledger الموجود، بدون تغيير قاعدة البيانات)
+# =====================================================
+WHEEL_PRIZES = [0, 1, 2, 3, 5, 10]
+WHEEL_WEIGHTS = [20, 30, 25, 13, 9, 3]  # نسبة كل جائزة من 100
+STREAK_BONUS_EVERY = 7
+STREAK_BONUS_POINTS = 5
+
+
+def spin_wheel(user_id: int) -> tuple:
+    """(True, الجائزة, الرصيد) أو (False, الوقت المتبقي, الرصيد)."""
+    now = time.time()
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT points FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        if not row:
+            return False, "24h 0m", 0
+        last = conn.execute(
+            "SELECT MAX(created_at) AS t FROM ledger WHERE user_id = ? AND reason = 'wheel'", (user_id,)
+        ).fetchone()["t"]
+        if last and now - last < DAILY_GIFT_COOLDOWN_SEC:
+            rem = int(DAILY_GIFT_COOLDOWN_SEC - (now - last))
+            return False, f"{rem // 3600}h {rem % 3600 // 60}m", int(row["points"])
+        prize = secrets.SystemRandom().choices(WHEEL_PRIZES, weights=WHEEL_WEIGHTS)[0]
+        conn.execute("UPDATE users SET points = points + ? WHERE user_id = ?", (prize, user_id))
+        conn.execute(
+            "INSERT INTO ledger(user_id, delta, reason, created_at) VALUES(?, ?, 'wheel', ?)",
+            (user_id, prize, now),
+        )
+        return True, prize, int(row["points"]) + prize
+
+
+def daily_streak(user_id: int) -> int:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT created_at FROM ledger WHERE user_id = ? AND reason = 'daily_gift' ORDER BY created_at DESC",
+            (user_id,),
+        ).fetchall()
+    streak, previous = 0, time.time()
+    for r in rows:
+        if previous - r["created_at"] >= 2 * DAILY_GIFT_COOLDOWN_SEC:
+            break
+        streak, previous = streak + 1, r["created_at"]
+    return streak
+
+
+def award_streak_bonus(user_id: int) -> int:
+    """تُستدعى بعد نجاح الهدية اليومية فقط."""
+    streak = daily_streak(user_id)
+    if not streak or streak % STREAK_BONUS_EVERY:
+        return 0
+    refund_points(user_id, STREAK_BONUS_POINTS, "streak_bonus")
+    return STREAK_BONUS_POINTS
+
+
+_NET_SPENT = "SUM(-l.delta)"
+_ORDER_ROWS = "(l.reason LIKE 'order:%' OR l.reason LIKE 'refund_failed:%')"
+
+
+def generated_count(user_id: int) -> int:
+    with get_conn() as conn:
+        row = conn.execute(
+            f"SELECT {_NET_SPENT} AS s FROM ledger l WHERE l.user_id = ? AND {_ORDER_ROWS}", (user_id,)
+        ).fetchone()
+    return int(row["s"] or 0) // POINTS_PER_ACCOUNT
+
+
+def top_creators(limit: int = 10) -> list:
+    with get_conn() as conn:
+        rows = conn.execute(
+            f"""SELECT u.full_name AS name, {_NET_SPENT} AS s
+                FROM ledger l JOIN users u ON u.user_id = l.user_id
+                WHERE u.is_banned = 0 AND {_ORDER_ROWS}
+                GROUP BY l.user_id HAVING s > 0 ORDER BY s DESC LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    return [(r["name"], int(r["s"]) // POINTS_PER_ACCOUNT) for r in rows]
